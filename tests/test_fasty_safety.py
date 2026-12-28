@@ -571,6 +571,41 @@ def test_prefix_applies_to_every_design_consumer():
             register(quiet_app(), Team)
 
 
+def test_optional_public_purpose_and_response_rules():
+    class Review(Config):
+        require_public_purpose = True
+        require_response_model = True
+
+    class Public(Endpoint):
+        auth = Auth.PUBLIC
+
+    class Raw(Public, method=GET, path="/raw"):
+        purpose = " "
+        handler = staticmethod(lambda: {})
+
+    class Empty(Public, method=POST, path="/empty"):
+        purpose = "Acknowledge events"
+        status_code = 204
+        handler = staticmethod(lambda: None)
+
+    class Typed(Public, method=GET, path="/typed"):
+        purpose = "Report readiness"
+
+    @Typed.bind
+    def ready() -> dict[str, bool]:
+        return {"ready": True}
+
+    app = quiet_app()
+    register(app, [Raw, Empty, Typed])
+    assert audit(app).passed
+    report = audit(app, config=Review, language="ja")
+    assert [(issue.location, issue.rule) for issue in report.findings] == [
+        ("GET /raw", Security.RESPONSE_MODEL), ("GET /raw", Security.PUBLIC_PURPOSE),
+    ]
+    assert "公開理由" in report.summary()
+    assert "DES003" in export_design(app, format="md", config=Review)
+
+
 def test_ignore_can_target_a_single_location():
     app = quiet_app()
     app.get("/first")(lambda: {})

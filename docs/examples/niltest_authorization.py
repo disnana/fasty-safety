@@ -41,6 +41,8 @@ def current_permissions(principal: Principal) -> frozenset[str]:
 
 
 class CIConfig(Config):
+    require_response_model = True
+    require_public_purpose = True
     require_behavior_tests = True
     strict_ignores = True
 

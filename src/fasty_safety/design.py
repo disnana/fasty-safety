@@ -71,8 +71,10 @@ class Security(StrEnum):
     UNDESIGNED_ROUTE = "SEC010"
     AUTH_MISMATCH = "SEC013"
     UNMAPPED_AUTHORIZATION = "SEC014"
+    PUBLIC_PURPOSE = "SEC015"
     MISSING_ROUTE = "DES001"
     CONTRACT_MISMATCH = "DES002"
+    RESPONSE_MODEL = "DES003"
     UNSUPPORTED_ROUTE = "INS001"
     AMBIGUOUS_ROUTE = "INS002"
 
@@ -89,6 +91,8 @@ class Config:
     language: ClassVar[LanguageSetting] = Language.AUTO
     require_behavior_tests: ClassVar[bool] = False
     strict_ignores: ClassVar[bool] = False
+    require_public_purpose: ClassVar[bool] = False
+    require_response_model: ClassVar[bool] = False
     ignore: ClassVar[Security | Ignore | Sequence[Security | Ignore]] = ()
 
 

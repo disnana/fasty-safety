@@ -251,6 +251,13 @@ def audit(
         for method in sorted(route.methods):
             key = method, route.path
             location = f"{method} {route.path}"
+            if (config.require_response_model and method != "HEAD" and route.response_model is None
+                    and (route.status_code or 200) >= 200 and route.status_code not in (204, 205, 304)):
+                findings.append(finding(
+                    Security.RESPONSE_MODEL, "Missing response model.", location,
+                    "FastAPI has no response model for this route.",
+                    "Declare a response model or document a scoped exception for a raw response.",
+                ))
             earlier = earlier_routes.shadowing_route(route, method)
             if earlier is not None:
                 findings.append(finding(
@@ -260,6 +267,14 @@ def audit(
                 ))
             if key in specs:
                 matched.add(key)
+                endpoint = specs[key].declaration
+                if (config.require_public_purpose and endpoint.auth is Auth.PUBLIC
+                        and not (isinstance(endpoint.purpose, str) and endpoint.purpose.strip())):
+                    findings.append(finding(
+                        Security.PUBLIC_PURPOSE, "Missing purpose for public access.", location,
+                        "The public endpoint has no stated purpose.",
+                        "Explain why this route is public in Endpoint.purpose.",
+                    ))
                 findings.extend(_endpoint_findings(app, route, specs[key], location, resolved))
             elif design is None:
                 findings.append(_undefined_auth(location, resolved))
