@@ -538,6 +538,36 @@ def test_audit_language_follows_os_and_can_be_overridden(monkeypatch):
         pass
 
 
+def test_prefix_applies_to_every_design_consumer():
+    class Group(Endpoint):
+        prefix = "/teams/{team_id}"
+        auth = Auth.PUBLIC
+
+    class Team(Group, method=GET, path="/info"):
+        pass
+
+    @Team.bind
+    def team(team_id: int):
+        return team_id
+
+    class Members(GET("/members"), Group):
+        handler = staticmethod(team)
+
+    app = quiet_app()
+    register(app, (Team, Members))
+    assert audit(app).passed
+    with TestClient(app) as client:
+        assert client.get("/teams/42/info").json() == 42
+        assert client.get("/teams/42/members").json() == 42
+    assert [item["path"] for item in json.loads(export_design(app, format="json"))["endpoints"]] == [
+        "/teams/{team_id}/info", "/teams/{team_id}/members",
+    ]
+    for invalid in ("teams", "/teams/", "//teams", "/teams?x"):
+        Group.prefix = invalid
+        with pytest.raises(ValueError, match="prefix"):
+            register(quiet_app(), Team)
+
+
 def test_ignore_can_target_a_single_location():
     app = quiet_app()
     app.get("/first")(lambda: {})

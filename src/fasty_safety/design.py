@@ -108,6 +108,7 @@ class Authorization:
 
 
 class Endpoint:
+    prefix: ClassVar[str] = ""
     method: ClassVar[HTTPMethod | None] = None
     path: ClassVar[str | None] = None
     purpose: ClassVar[str | None] = None
@@ -219,6 +220,13 @@ def endpoint_specs(design: Design) -> dict[tuple[str, str], EndpointSpec]:
             raise ValueError(f"{declaration.__name__}: declare a supported HTTP method")
         if not isinstance(path, str) or not path.startswith("/"):
             raise ValueError(f"{declaration.__name__}: declare a path starting with '/'")
+        prefix = declaration.prefix
+        if not isinstance(prefix, str) or (prefix and (
+            not prefix.startswith("/") or prefix.endswith("/") or "//" in prefix
+            or any(char in prefix for char in "?#")
+        )):
+            raise ValueError(f"{declaration.__name__}: use an empty prefix or a path like '/admin'")
+        path = prefix + path
         compile_path(path)
         if not isinstance(declaration.auth, Auth):
             raise TypeError(f"{declaration.__name__}: auth must be an Auth value")

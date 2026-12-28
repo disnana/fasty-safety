@@ -49,7 +49,7 @@ def test_niltest_gate_requires_passing_http_results_for_all_outcomes(monkeypatch
     class RequireStateCheck(AdminReport):
         authorization_cases = ("state unchanged after denial",)
 
-    class Report(RequireStateCheck, method=GET, path="/admin/report"):
+    class Report(RequireStateCheck, method=GET, path="/report"):
         authorization_cases = ()
 
     with pytest.raises(AssertionError, match="state unchanged after denial"):

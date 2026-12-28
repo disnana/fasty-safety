@@ -45,13 +45,15 @@ class CIConfig(Config):
     strict_ignores = True
 
 
-class AdminReport(Endpoint, method=GET, path="/admin/report"):
+class AdminEndpoint(Endpoint):
+    prefix = "/admin"
     auth = Auth.REQUIRED
     dependencies = authenticate
-    checks = (
-        require_role("admin", current_role=current_role),
-        require_permission("report:read", current_permissions=current_permissions),
-    )
+    checks = require_role("admin", current_role=current_role)
+
+
+class AdminReport(AdminEndpoint, method=GET, path="/report"):
+    checks = require_permission("report:read", current_permissions=current_permissions)
     authorization_cases = (REPORT_REQUIRES_PERMISSION,)
 
 
