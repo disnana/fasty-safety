@@ -10,7 +10,7 @@ from niltest import _config
 
 from docs.examples import niltest_authorization
 from docs.examples.niltest_authorization import AdminReport, app, run_authorization_cases
-from fasty_safety import GET
+from fasty_safety import GET, export_design
 from fasty_safety.cli import main
 from fasty_safety.niltest import assert_authorization_coverage
 
@@ -100,6 +100,38 @@ def test_cli_combines_niltest_and_structure_as_json(monkeypatch, capsys, tmp_pat
     assert error.value.code == 2
 
 
+def test_reviewed_baseline_reports_changes_separately_from_test_results(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    baseline = tmp_path / "design.json"
+    args = ["audit", f"{EXAMPLE}:app", "--baseline", str(baseline)]
+    assert main(["export", f"{EXAMPLE}:app", "--format", "json", "--output", str(baseline)]) == 0
+    assert main([*args, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["design_changes"] == []
+
+    document = json.loads(baseline.read_text(encoding="utf-8"))
+    row, = document["endpoints"]
+    row["checks"][-1]["required_permission"] = "report:export"
+    baseline.write_text(json.dumps(document), encoding="utf-8")
+    assert main([*args, "--niltest", f"{EXAMPLE}:run_authorization_cases", "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["structure_passed"] and report["behavior"] == "passed" and not report["passed"]
+    assert report["design_changes"] == [
+        {"method": "GET", "path": "/admin/report", "kind": "changed", "fields": ["checks"]},
+    ]
+    row["path"] = "/old"
+    baseline.write_text(json.dumps(document), encoding="utf-8")
+    assert main([*args, "--lang", "ja"]) == 1
+    summary = capsys.readouterr().out
+    assert "[追加] GET /admin/report" in summary and "[削除] GET /old" in summary
+
+    document["endpoints"].append(row)
+    for invalid in (document, {"schema_version": 2, "endpoints": []}, {"schema_version": 1, "endpoints": [{}]}):
+        baseline.write_text(json.dumps(invalid), encoding="utf-8")
+        with pytest.raises(SystemExit) as error:
+            main(args)
+        assert error.value.code == 2
+
+
 def test_pytest_plugin_runs_audit_as_an_item(tmp_path):
     root = Path(__file__).resolve().parents[1]
     command = [
@@ -112,8 +144,11 @@ def test_pytest_plugin_runs_audit_as_an_item(tmp_path):
         "PYTHONPATH": os.pathsep.join(filter(None, (str(root / "src"), str(root), os.getenv("PYTHONPATH")))),
         "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "NILTEST_MODE": "test", "PYTHONUTF8": "1",
     }
+    baseline = tmp_path / "baseline.json"
+    export_design(app, format="json", output=baseline, include_audit=False)
+    reviewed = [*command, "--fasty-safety-baseline", str(baseline)]
     success = subprocess.run(
-        [*command, "--fasty-safety-app", f"{EXAMPLE}:app",
+        [*reviewed, "--fasty-safety-app", f"{EXAMPLE}:app",
          "--fasty-safety-config", f"{EXAMPLE}:CIConfig",
          "--fasty-safety-niltest", f"{EXAMPLE}:run_authorization_cases"],
         cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=30,
@@ -122,7 +157,7 @@ def test_pytest_plugin_runs_audit_as_an_item(tmp_path):
     assert "1 passed" in success.stdout
 
     missing_runner = subprocess.run(
-        [*command, "--fasty-safety-app", f"{EXAMPLE}:app",
+        [*reviewed, "--fasty-safety-app", f"{EXAMPLE}:app",
          "--fasty-safety-config", f"{EXAMPLE}:CIConfig", "--fasty-safety-lang", "en"],
         cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=30,
     )

@@ -1,5 +1,7 @@
 """Opt-in collection of one Fasty Safety audit item."""
 
+from pathlib import Path
+
 import pytest
 
 from ._audit_target import audit_target
@@ -11,6 +13,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption("--fasty-safety-app", help="Audit a FastAPI application as module:attribute")
     group.addoption("--fasty-safety-design", help="Design module or module:attribute")
     group.addoption("--fasty-safety-config", help="Audit configuration as module:attribute")
+    group.addoption("--fasty-safety-baseline", type=Path, help="Compare with a reviewed JSON design")
     group.addoption("--fasty-safety-lang", choices=list(Language), help="Audit language (default: configured or OS)")
     group.addoption(
         "--fasty-safety-niltest",
@@ -20,7 +23,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 def pytest_configure(config: pytest.Config) -> None:
     if not config.getoption("fasty_safety_app") and any(
-        config.getoption(f"fasty_safety_{option}") for option in ("design", "config", "niltest", "lang")
+        config.getoption(f"fasty_safety_{option}") for option in ("design", "config", "niltest", "lang", "baseline")
     ):
         raise pytest.UsageError("Fasty Safety options require --fasty-safety-app")
 
@@ -31,6 +34,7 @@ class _AuditItem(pytest.Item):
             self.config.getoption("fasty_safety_app"),
             design_target=self.config.getoption("fasty_safety_design"),
             config_target=self.config.getoption("fasty_safety_config"),
+            baseline=self.config.getoption("fasty_safety_baseline"),
             niltest_target=self.config.getoption("fasty_safety_niltest"),
             language=self.config.getoption("fasty_safety_lang"),
         )

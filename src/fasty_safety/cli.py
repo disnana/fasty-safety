@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Run a NilTest runner against an explicit or registered design",
     )
     audit_parser.add_argument("--json", action="store_true", help="Print the audit report as JSON")
+    audit_parser.add_argument("--baseline", type=Path, help="Fail on changes from a reviewed JSON design")
     args = parser.parse_args(argv)
     sys.path.insert(0, str(Path.cwd()))
     try:
@@ -60,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1 if args.check and export_report is not None and not export_report.passed else 0
         with redirect_stdout(sys.stderr) if args.json else nullcontext():
             report = audit_target(
-                args.app, design_target=args.design, config_target=args.config,
+                args.app, design_target=args.design, config_target=args.config, baseline=args.baseline,
                 niltest_target=args.niltest, language=Language(args.lang) if args.lang else None,
             )
         if args.json:

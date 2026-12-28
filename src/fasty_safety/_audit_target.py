@@ -1,10 +1,12 @@
 from dataclasses import dataclass
 from importlib import import_module
+from pathlib import Path
 from types import ModuleType
 from typing import Literal, NotRequired, TypedDict, cast
 
 from fastapi import FastAPI
 
+from ._baseline import DesignChange, compare_design
 from ._i18n import Language, LanguageSetting, translate
 from ._registry import registered_design
 from .audit import AuditData, AuditReport, audit
@@ -36,6 +38,7 @@ class NilTestAudit:
 
 
 class TargetAuditData(AuditData):
+    design_changes: NotRequired[list[DesignChange]]
     structure_passed: bool
     behavior: Literal["not_run", "passed", "failed"]
     behavior_required: NotRequired[bool]
@@ -47,9 +50,12 @@ class TargetAudit:
     structure: AuditReport
     niltest: NilTestAudit | None = None
     behavior_required: bool = False
+    design_changes: list[DesignChange] | None = None
 
     @property
     def passed(self) -> bool:
+        if self.design_changes:
+            return False
         if self.niltest is None:
             return self.structure.passed and not self.behavior_required
         return self.structure.passed and self.niltest.passed
@@ -70,6 +76,13 @@ class TargetAudit:
             + "\n" + translate(language, "Behavior tests: {status}", status=behavior)
             + "\n\n" + self.structure.summary()
         )
+        if self.design_changes is not None:
+            text += "\n" + translate(language, "Design changes: {count}", count=len(self.design_changes))
+            for change in self.design_changes:
+                label = translate(language, change["kind"])
+                text += f"\n  [{label}] {change['method']} {change['path']}"
+                if change["fields"]:
+                    text += " — " + ", ".join(change["fields"])
         if self.behavior_required and self.niltest is None:
             text += "\n" + translate(language, "Behavior tests are required. Provide a NilTest runner.")
         if self.niltest is not None:
@@ -88,6 +101,8 @@ class TargetAudit:
             "behavior": self.behavior,
             "findings": self.structure.to_dict()["findings"],
         }
+        if self.design_changes is not None:
+            data["design_changes"] = self.design_changes
         if self.behavior_required:
             data["behavior_required"] = True
         if self.niltest is not None:
@@ -130,7 +145,7 @@ def load_config(target: str | None) -> type[Config]:
 def audit_target(
     app_target: str, *, design_target: str | None = None,
     config_target: str | None = None, niltest_target: str | None = None,
-    language: LanguageSetting | None = None,
+    language: LanguageSetting | None = None, baseline: Path | None = None,
 ) -> TargetAudit:
     app = load_app(app_target)
     design: Design | None = registered_design(app)
@@ -138,16 +153,21 @@ def audit_target(
         design = load_design(design_target)
     if niltest_target is not None and design is None:
         raise ValueError("NilTest requires an explicit design or a design recorded by register()")
-    if design is not None and niltest_target is not None and not isinstance(design, (type, ModuleType)):
+    if design is not None and not isinstance(design, (type, ModuleType)):
         design = tuple(design)
     config = load_config(config_target)
 
+    changes = None
+    if baseline is not None:
+        if design is None:
+            raise ValueError("Baseline comparison requires an explicit or registered design")
+        changes = compare_design(design, baseline)
     structure = audit(app, design=design, config=config, language=language)
     niltest = None
     if niltest_target is not None:
         assert design is not None
         niltest = _run_niltest(app, design, niltest_target, structure.language)
-    return TargetAudit(structure, niltest, behavior_required=config.require_behavior_tests)
+    return TargetAudit(structure, niltest, behavior_required=config.require_behavior_tests, design_changes=changes)
 
 
 def _run_niltest(app: FastAPI, design: Design, target: str, language: Language) -> NilTestAudit:
