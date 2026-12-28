@@ -76,6 +76,7 @@ _JA = {
     "Passed": "合格",
     "Failed": "不合格",
     "Not run": "未実行",
+    "Strict ignores require an Ignore with a reason and location.": "strict_ignores では Ignore に理由と対象箇所を指定してください。",
     "Generated draft from registered FastAPI routes.": "FastAPI に登録済みのルートから生成した下書きです。",
     "Review authentication, authorization and purpose before using this design.": "利用する前に認証、認可、目的を確認してください。",
     "Observed references are comments to keep the design independent of the app.": "観測した参照先をコメントに記録しています。",

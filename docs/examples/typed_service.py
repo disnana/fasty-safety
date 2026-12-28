@@ -31,7 +31,8 @@ def greet(body: GreetingRequest) -> GreetingResponse:
 
 class LocalConfig(Config):
     mode = Mode.WARN
-    ignore = (Ignore(Security.TRUSTED_HOST, reason="In-process example"),)
+    strict_ignores = True
+    ignore = Ignore(Security.TRUSTED_HOST, reason="In-process example", location="middleware")
 
 
 def build_app() -> FastAPI:

@@ -88,6 +88,7 @@ class Config:
     mode: ClassVar[Mode] = Mode.WARN
     language: ClassVar[LanguageSetting] = Language.AUTO
     require_behavior_tests: ClassVar[bool] = False
+    strict_ignores: ClassVar[bool] = False
     ignore: ClassVar[Security | Ignore | Sequence[Security | Ignore]] = ()
 
 

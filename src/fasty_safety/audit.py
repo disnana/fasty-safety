@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from functools import partial
+from itertools import islice
 from typing import TextIO, TypedDict, cast
 import warnings
 
@@ -248,7 +249,7 @@ def audit(
         for method in sorted(route.methods):
             key = method, route.path
             location = f"{method} {route.path}"
-            earlier = shadowing_route(app.routes[:index], route, method)
+            earlier = shadowing_route(islice(app.routes, index), route, method)
             if earlier is not None:
                 findings.append(finding(
                     Security.AMBIGUOUS_ROUTE, "An earlier route also handles requests for this route.",
@@ -278,6 +279,12 @@ def audit(
     rules = set()
     locations = set()
     for entry in ignored:
+        if config.strict_ignores and (
+            not isinstance(entry, Ignore)
+            or not isinstance(entry.reason, str) or not entry.reason.strip()
+            or not isinstance(entry.location, str) or not entry.location.strip()
+        ):
+            raise ValueError(translate(resolved, "Strict ignores require an Ignore with a reason and location."))
         rule = entry.rule if isinstance(entry, Ignore) else entry
         if not isinstance(rule, Security):
             raise TypeError("Config.ignore entries must be Security or Ignore values")

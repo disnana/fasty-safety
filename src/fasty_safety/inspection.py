@@ -1,6 +1,6 @@
 """FastAPI compatibility adapter for registered routes and dependencies."""
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 import re
 from typing import TypedDict, cast
@@ -127,7 +127,7 @@ def _example_path(route: Route | Mount) -> str | None:
     return _PARAMETER_NAME.sub(lambda match: values[match[1]], route.path_format)
 
 
-def shadowing_route(earlier_routes: Sequence[BaseRoute], route: APIRoute, method: str) -> Route | Mount | None:
+def shadowing_route(earlier_routes: Iterable[BaseRoute], route: APIRoute, method: str) -> Route | Mount | None:
     """Find an earlier route with a matching pattern or a shared concrete path."""
     candidate = _example_path(route)
     pattern = re.sub(r"\(\?P<[^>]+>", "(?:", route.path_regex.pattern)

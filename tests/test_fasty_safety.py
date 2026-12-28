@@ -550,6 +550,27 @@ def test_ignore_can_target_a_single_location():
     assert [finding.location for finding in findings] == ["GET /second"]
 
 
+def test_strict_ignores_require_scoped_documented_exceptions():
+    app = quiet_app()
+    app.get("/first")(lambda: {})
+    app.get("/second")(lambda: {})
+
+    class Strict(Config):
+        strict_ignores = True
+        ignore = Ignore(Security.AUTH_UNDEFINED, "Migration", location="GET /first")
+
+    assert [item.location for item in audit(app, config=Strict).findings] == ["GET /second"]
+    for invalid in (
+        Security.AUTH_UNDEFINED,
+        Ignore(Security.AUTH_UNDEFINED, "Migration"),
+        Ignore(Security.AUTH_UNDEFINED, "Migration", location=" "),
+        Ignore(Security.AUTH_UNDEFINED, " ", location="GET /first"),
+    ):
+        Strict.ignore = invalid
+        with pytest.raises(ValueError, match="reason and location"):
+            audit(app, config=Strict, language="en")
+
+
 def test_export_produces_importable_draft_and_never_overwrites(tmp_path):
     class Body(BaseModel):
         name: str

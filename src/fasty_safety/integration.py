@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from copy import copy
+from itertools import chain, islice
 from types import ModuleType
 from typing import cast
 
@@ -39,7 +40,7 @@ def register(app: FastAPI, design: Design) -> None:
         if "handler" not in vars(endpoint) or not callable(endpoint.handler):
             raise ValueError(f"{location}: bind a handler to {endpoint.__name__}")
 
-        earlier_routes = [*app.routes, *staged.routes]
+        earlier_routes = chain(app.routes, islice(staged.routes, len(staged.routes)))
         staged.add_api_route(
             spec.path, endpoint.handler,
             methods=[spec.method],

@@ -36,11 +36,13 @@ def current_role(principal: Principal) -> str:
 
 
 def current_permissions(principal: Principal) -> frozenset[str]:
-    return frozenset({"report:read"}) if principal == "admin" else frozenset()
+    # Give the member the grant to exercise the role check independently.
+    return frozenset({"report:read"}) if principal in ("member", "admin") else frozenset()
 
 
 class CIConfig(Config):
     require_behavior_tests = True
+    strict_ignores = True
 
 
 class AdminReport(Endpoint, method=GET, path="/admin/report"):
