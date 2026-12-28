@@ -4,6 +4,8 @@
 
 **A Python library for checking whether FastAPI routes enforce the intended authentication and authorization.** Inspect an existing app, check it against a design, and use real requests to verify which callers are allowed or denied.
 
+[Development recipes](recipes.md) · [Run the examples](examples.md) · [Review changes in CI](baseline.md)
+
 ## Find a task
 
 | Goal | Instructions and code | What to check |

@@ -28,3 +28,5 @@
 | INS001、INS002 | マウントや WebSocket などの監査対象外ルート、先行ルートが同じリクエストを処理しうる重複 |
 
 [仕組み](architecture.md) · [使い方](usage.md) · [認可テスト](authorization-testing.md)
+
+[共通の認証と URL をまとめる](recipes.md) · [設計差分の確認](baseline.md)

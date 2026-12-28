@@ -28,3 +28,5 @@ Audit messages and design exports support Japanese and English. Finding IDs and 
 | INS001–INS002 | Routes outside the HTTP audit and earlier routes that can handle the same request |
 
 [How it works](architecture.md) · [Usage](usage.md) · [Authorization tests](authorization-testing.md)
+
+[Share paths and authentication](recipes.md) · [Check design changes](baseline.md)

@@ -1,0 +1,56 @@
+# 開発中にやりたいことから探す
+
+[目次](index.md) · [English](en/recipes.md)
+
+初回は [インストール](usage.md) を済ませてください。コマンドはリポジトリ直下で実行できます。
+
+## 既存の FastAPI アプリを調べたい
+
+```sh
+fasty-safety inspect main:app
+fasty-safety audit main:app --lang ja
+```
+
+最初にルートの登録順と依存関係を確認します。`SEC008` は認証方針が未定義、`SEC010` は照合中の設計にそのルートがないことを示します。
+
+[設計の下書きを作る](usage.md) · [指摘 ID 一覧](features.md)
+
+## 管理 API ごとに同じ認証を書きたくない
+
+共通の URL、認証、ロールを基底クラスに置きます。各操作には差分だけを書きます。以下は[実行サンプル](examples/niltest_authorization.py)からの抜粋です。
+
+```python
+class AdminEndpoint(Endpoint):
+    prefix = "/admin"
+    auth = Auth.REQUIRED
+    dependencies = authenticate
+    checks = require_role("admin", current_role=current_role)
+
+
+class AdminReport(AdminEndpoint, method=GET, path="/report"):
+    checks = require_permission("report:read", current_permissions=current_permissions)
+```
+
+`GET /admin/report` には管理者ロールと閲覧権限の両方が必要です。派生クラスの `checks` は基底の判定に追加されます。
+
+[所有者だけに許可する](guards.md) · [継承の仕組み](architecture.md) · [4種類の利用者で試す](examples.md)
+
+## 期待した 403 が返るか確認したい
+
+PowerShell では `$env:NILTEST_MODE = "test"`、Bash では `export NILTEST_MODE=test` を先に実行します。
+
+```sh
+python -m docs.examples.niltest_authorization
+```
+
+4件が成功します。一般利用者には閲覧権限だけを、別の利用者には管理者ロールだけを付け、片方だけでは拒否されることを確認します。
+
+[自分の API に必須テストを追加する](authorization-testing.md) · [拒否後の DB 状態を確かめる](validation.md)
+
+## PR で権限や公開範囲の変更を見たい
+
+```sh
+fasty-safety export main:app --format md --check
+```
+
+レビュー表と構造監査を表示します。以前の設計との差を CI や AI で扱う場合は、[設計差分の確認](baseline.md) に進んでください。

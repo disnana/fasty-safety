@@ -41,3 +41,5 @@ fasty-safety audit docs.examples.niltest_authorization:app --config docs.example
 | admin | ✓ | ✓ | 200 |
 
 各拒否ケースでは片方の条件だけを満たします。ランナー指定を外すと `CIConfig` により終了コードは `1` です。[使い方](guards.md) · [仕組み](architecture.md) · [認可テスト](authorization-testing.md)
+
+[共通の認証と URL をまとめる](recipes.md) · [設計差分の確認](baseline.md)

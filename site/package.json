@@ -1,0 +1,17 @@
+{
+  "name": "fasty-safety-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node prepare.mjs && vitepress dev",
+    "build": "node prepare.mjs && vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  },
+  "packageManager": "bun@1.4.5",
+  "overrides": {
+    "vite": "^7.1.0"
+  }
+}

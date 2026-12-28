@@ -56,3 +56,5 @@ class UpdatePost(AuthenticatedEndpoint, method=PUT, path="/posts/{post_id}"):
 For custom policies, declare the values and the corresponding dependency on the same class, for example `plans = "paid"` with `authorization = Authorization(plans=require_paid)`. Import `Authorization` from `fasty_safety`. FastAPI calls the dependency with its own parameters. It must enforce the policy and raise on denial. Test the allowed and denied requests independently.
 
 [How decisions work](architecture.md) · [Test allowed and denied requests](authorization-testing.md)
+
+[Share paths and authentication](recipes.md) · [Check design changes](baseline.md)

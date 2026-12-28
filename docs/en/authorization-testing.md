@@ -49,3 +49,5 @@ Use this name in the corresponding NilTest case. Required names also apply to su
 The coverage check requires each declared case to run exactly once and the NilTest run to succeed. The cases should send real requests and verify relevant responses or state changes. For example, a denied refresh should leave the valid account's credential usable. The percentage measures the declared cases and their expectations.
 
 [See the trial application checks](validation.md)
+
+[Share paths and authentication](recipes.md) · [Check design changes](baseline.md)

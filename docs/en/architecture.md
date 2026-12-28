@@ -25,6 +25,12 @@ The audit looks up declarations by HTTP method and path. It checks callable iden
 
 FastAPI resolves the dependencies on each request. Authentication establishes the caller, then guards evaluate their inputs. Raise an exception to deny access. Returning `False` from a custom dependency lets processing continue. Standard guards use their declared values directly. FastAPI resolves arguments for custom `Authorization` dependencies, so declarations like `roles` are not passed automatically.
 
+## Resolving shared paths
+
+`Endpoint.prefix` follows Python class inheritance. A subclass can replace it. Use an empty string or a path such as `/admin` without a trailing slash. A parameter such as `/teams/{team_id}` must be bound by the handler or a dependency. The class retains its declared `path`. Registration, audits, exports and required case names use `prefix + path`.
+
+Each registration or audit builds its own literal path index and dynamic patterns. The number of pairwise comparisons still grows with dynamic routes. FastAPI handles request routing. [Shared policy example](recipes.md)
+
 ## Configuration scope
 
 | Setting | Applies to | Decision |

@@ -1,0 +1,25 @@
+# 変更履歴 / Changelog
+
+## 0.3.0 — リリース準備中 / Unreleased
+
+- 共通基底クラスの `Endpoint.prefix` で URL をまとめられます。登録、監査、設計出力、NilTest は結合後のパスを使います。
+- `audit --baseline` と pytest の `--fasty-safety-baseline` で、レビュー済み JSON からの変更を検出できます。差分があると総合判定が失敗し、JSON に `design_changes` が入ります。
+- 登録と監査のたびに固定パスの索引を作り、動的ルートの照合に使うパターンと代表値を再利用します。
+- 日英の開発レシピ、CI ガイド、VitePress サイトを追加しました。
+
+Use `Endpoint.prefix` for shared paths. CLI and pytest audits can compare a reviewed JSON export and fail on design drift. Route matching now reuses an index within each registration or audit. The bilingual guides include task recipes and a Pages build.
+
+**移行 / Migration** — 既存のクラスで独自の `prefix` 属性を使っている場合は名前を変更してください。設計差分の照合は任意です。Rename any unrelated class attribute named `prefix` before upgrading. Baseline comparison is opt-in.
+
+## 0.2.1
+
+- ロール、操作権限、所有権の標準ガードと、依存関数の差し替えに関する監査を追加しました。
+- 設計の Markdown・JSON 出力、日英の監査結果、必須ケース、`require_behavior_tests`、`strict_ignores` を追加しました。
+
+Added standard guards, dependency override checks, Markdown and JSON exports, bilingual reports, required test cases and stricter CI options.
+
+## 0.2.0
+
+初期のリポジトリで FastAPI ルートの検査、設計照合、登録、起動時監査、pytest・NilTest 連携を提供しました。
+
+Initial repository version with inspection, design audits, route registration, startup checks and pytest and NilTest integration.

@@ -6,6 +6,8 @@ FastAPI のルートが設計どおりに認証・認可されるかを確認し
 
 Audit existing FastAPI routes, declare the intended access policy in Python, and verify required authorization cases in CI.
 
+[開発レシピ](docs/recipes.md) · [CI で設計変更を確認](docs/baseline.md) · [Changelog](CHANGELOG.md)
+
 [実行例](docs/examples.md) · [認可ガード](docs/guards.md) · [設計とロードマップ](docs/design.md)
 
 [Runnable examples](docs/en/examples.md) · [Authorization guards](docs/en/guards.md) · [How it works](docs/en/architecture.md)

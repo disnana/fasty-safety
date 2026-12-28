@@ -78,3 +78,5 @@ class Report(AdminEndpoint, method=GET, path="/admin/report"):
 `Authorization` は `roles`、`plans`、`permissions` のそれぞれに依存関数を指定できます。関数では許可値と実行時の利用者情報を照合し、拒否時に例外を送出します。基底クラスの判定は派生クラスにも適用され、追加した判定もすべて通る必要があります。対応付けがなければ `register()` は失敗します。許可値と関数の実際の条件が合うかは、NilTest の許可・拒否ケースで確認してください。所有権などの条件には `checks` が使えます。
 
 [判定の仕組み](architecture.md) · [許可と拒否をテストする](authorization-testing.md)
+
+[共通の認証と URL をまとめる](recipes.md) · [設計差分の確認](baseline.md)

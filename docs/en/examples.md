@@ -41,3 +41,5 @@ fasty-safety audit docs.examples.niltest_authorization:app --config docs.example
 | admin | ✓ | ✓ | 200 |
 
 Each authenticated denial satisfies just one condition. Omitting the runner with `CIConfig` gives exit code `1`. [Usage](guards.md) · [How it works](architecture.md) · [Authorization tests](authorization-testing.md)
+
+[Share paths and authentication](recipes.md) · [Check design changes](baseline.md)
