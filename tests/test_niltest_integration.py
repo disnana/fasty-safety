@@ -110,6 +110,14 @@ def test_reviewed_baseline_reports_changes_separately_from_test_results(tmp_path
 
     document = json.loads(baseline.read_text(encoding="utf-8"))
     row, = document["endpoints"]
+    assert row.pop("suggested_cases") == [
+        {"condition": "different_role", "requirement": "admin", "expected": "deny"},
+        {"condition": "missing_permission", "requirement": "report:read", "expected": "deny"},
+    ]
+    baseline.write_text(json.dumps(document), encoding="utf-8")
+    assert main([*args, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["design_changes"] == []
+    assert "拒否テストの候補" in export_design(app, format="md", language="ja")
     row["checks"][-1]["required_permission"] = "report:export"
     baseline.write_text(json.dumps(document), encoding="utf-8")
     assert main([*args, "--niltest", f"{EXAMPLE}:run_authorization_cases", "--json"]) == 1

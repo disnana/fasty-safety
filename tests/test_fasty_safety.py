@@ -293,6 +293,9 @@ def test_standard_owner_check_fails_closed_and_audits_identity_sources():
     owner_check, = document["endpoints"][0]["checks"]
     assert owner_check["actor_id_source"].endswith(".actor_id")
     assert owner_check["owner_id_source"].endswith(".owner_id")
+    assert [case["condition"] for case in document["endpoints"][0]["suggested_cases"]] == [
+        "different_owner", "missing_owner",
+    ]
 
     app.dependency_overrides[owner_id] = lambda: None
     findings = audit(app, language="en").findings

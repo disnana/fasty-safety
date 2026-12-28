@@ -1,7 +1,7 @@
 from enum import Enum
 from functools import partial
 from html import escape
-from typing import NotRequired, TypedDict, get_args, get_origin
+from typing import Literal, NotRequired, TypedDict, get_args, get_origin
 
 from fastapi.params import Depends
 
@@ -32,6 +32,29 @@ class AuthorizationDeclaration(TypedDict):
     dependency: DependencyDeclaration | None
 
 
+class GuardScenario(TypedDict):
+    condition: Literal["different_role", "missing_permission", "different_owner", "missing_owner"]
+    requirement: str
+    expected: Literal["deny"]
+
+
+def guard_scenarios(checks: list[DependencyDeclaration]) -> list[GuardScenario]:
+    """Change one condition at a time while satisfying the other guards."""
+    cases: list[GuardScenario] = []
+    for check in checks:
+        if "required_role" in check:
+            cases.append({"condition": "different_role", "requirement": check["required_role"], "expected": "deny"})
+        if "required_permission" in check:
+            cases.append({
+                "condition": "missing_permission", "requirement": check["required_permission"], "expected": "deny",
+            })
+        if "owner_id_source" in check:
+            source = check["owner_id_source"]
+            cases.append({"condition": "different_owner", "requirement": source, "expected": "deny"})
+            cases.append({"condition": "missing_owner", "requirement": source, "expected": "deny"})
+    return cases
+
+
 class EndpointDeclaration(TypedDict):
     endpoint: str
     method: str
@@ -50,6 +73,7 @@ class EndpointDeclaration(TypedDict):
     authorization: list[AuthorizationDeclaration]
     unmapped_authorization: tuple[str, ...]
     required_authorization_cases: tuple[str, ...]
+    suggested_cases: NotRequired[list[GuardScenario]]
 
 
 class DesignDocument(TypedDict):
@@ -122,6 +146,7 @@ def _authorization_document(declaration: type[Endpoint]) -> list[AuthorizationDe
 def endpoint_document(spec: EndpointSpec) -> EndpointDeclaration:
     declaration = spec.declaration
     auth_owner = next(base for base in declaration.__mro__ if "auth" in vars(base))
+    checks = [_dependency_document(check) for check in spec.checks]
     return {
         "endpoint": _name(declaration),
         "method": spec.method,
@@ -136,7 +161,8 @@ def endpoint_document(spec: EndpointSpec) -> EndpointDeclaration:
         "status_code": declaration.status_code,
         "deprecated": declaration.deprecated,
         "dependencies": [_dependency_document(dependency) for dependency in spec.dependencies],
-        "checks": [_dependency_document(check) for check in spec.checks],
+        "checks": checks,
+        "suggested_cases": guard_scenarios(checks),
         "authorization": _authorization_document(declaration),
         "unmapped_authorization": spec.unmapped,
         "required_authorization_cases": spec.required_authorization_cases(),
@@ -229,6 +255,17 @@ def render_markdown(document: DesignDocument, language: Language, report: AuditR
         if review:
             lines.extend(("", f"### {t('Review checklist')}", ""))
             lines.extend(f"- [ ] {task}" for task in review)
+        if item.get("suggested_cases"):
+            lines.extend(("", f"### {t('Suggested denial tests')}", "",
+                          t("Satisfy all other checks and verify denial for each condition."), ""))
+            labels = {
+                "different_role": "Use a different role from {value}.",
+                "missing_permission": "Omit the grant {value}.",
+                "different_owner": "Use another owner from {value}.",
+                "missing_owner": "Return no owner from {value}.",
+            }
+            for scenario in item["suggested_cases"]:
+                lines.append("- [ ] " + t(labels[scenario["condition"]], value=_code(scenario["requirement"])))
     if report is not None:
         lines.extend(("", f"## {t('Application audit')}", ""))
         if report.passed:

@@ -22,7 +22,7 @@ def _load_baseline(path: Path) -> dict[tuple[str, str], dict[str, object]]:
         raise ValueError("Expected a fasty-safety JSON design with schema_version 1")
     entries = {}
     for row in document["endpoints"]:
-        if not isinstance(row, dict) or row.keys() != EndpointDeclaration.__required_keys__:
+        if not isinstance(row, dict) or row.keys() - {"suggested_cases"} != EndpointDeclaration.__required_keys__:
             raise ValueError("Invalid endpoint fields in design baseline")
         method, route = row["method"], row["path"]
         if not isinstance(method, str) or not method or not isinstance(route, str) or not route.startswith("/"):
@@ -49,7 +49,7 @@ def compare_design(design: Design, baseline: Path) -> list[DesignChange]:
             after = endpoint_document(current[key])
             fields = sorted(
                 name for name, value in after.items()
-                if json.dumps(before[name], sort_keys=True) != json.dumps(value, sort_keys=True)
+                if name != "suggested_cases" and json.dumps(before[name], sort_keys=True) != json.dumps(value, sort_keys=True)
             )
             if fields:
                 changes.append({"method": method, "path": path, "kind": "changed", "fields": fields})
