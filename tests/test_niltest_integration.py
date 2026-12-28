@@ -1,0 +1,102 @@
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+from niltest import _config
+
+from docs.examples import niltest_authorization
+from docs.examples.niltest_authorization import AdminReport, app, run_authorization_cases
+from fasty_safety.cli import main
+from fasty_safety.niltest import assert_authorization_coverage
+
+
+EXAMPLE = "docs.examples.niltest_authorization"
+
+
+def test_niltest_gate_requires_passing_http_results_for_all_outcomes(monkeypatch):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    result = run_authorization_cases(app)
+    scenario, = result.scenarios
+    assert {case.actual for case in scenario.cases} == {"401", "403", "200"}
+    assert_authorization_coverage(app, design=AdminReport, result=result)
+
+    without_forbidden = replace(scenario, cases=tuple(
+        case for case in scenario.cases if not case.name.endswith("[forbidden]")
+    ))
+    incomplete = replace(result, scenarios=(without_forbidden,))
+    assert incomplete.success
+    with pytest.raises(AssertionError, match=r"\[forbidden\]"):
+        assert_authorization_coverage(app, design=AdminReport, result=incomplete)
+
+    failed = replace(scenario, cases=(
+        replace(scenario.cases[0], status="failed"), *scenario.cases[1:],
+    ))
+    with pytest.raises(AssertionError, match="failed cases"):
+        assert_authorization_coverage(
+            app, design=AdminReport, result=replace(result, scenarios=(failed,)), language="en",
+        )
+
+    with pytest.raises(AssertionError, match="cross-tenant"):
+        assert_authorization_coverage(
+            app, design=AdminReport, result=result, required_cases=("cross-tenant",),
+        )
+
+
+def test_cli_combines_niltest_and_structure_as_json(monkeypatch, capsys):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    args = ["audit", f"{EXAMPLE}:app", "--niltest", f"{EXAMPLE}:run_authorization_cases", "--json"]
+    assert main([*args, "--design", EXAMPLE]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {
+        "passed": True, "findings": [],
+        "niltest": {"passed": True, "passed_cases": 3, "failed_cases": 0, "problems": []},
+    }
+    assert "Report access" in captured.err
+
+    def incomplete_runner(application):
+        result = run_authorization_cases(application)
+        scenario, = result.scenarios
+        return replace(result, scenarios=(replace(scenario, cases=scenario.cases[:1]),))
+
+    monkeypatch.setattr(niltest_authorization, "run_authorization_cases", incomplete_runner)
+    assert main([*args, "--design", EXAMPLE]) == 1
+    incomplete = json.loads(capsys.readouterr().out)
+    assert incomplete["findings"] == []
+    assert incomplete["niltest"]["failed_cases"] == 0
+    assert not incomplete["passed"]
+
+    with pytest.raises(SystemExit) as error:
+        main(args)
+    assert error.value.code == 2
+
+
+def test_pytest_plugin_runs_audit_as_an_item(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    command = [
+        sys.executable, "-m", "pytest", "-p", "fasty_safety.pytest_plugin",
+        "--rootdir", str(tmp_path), "-q",
+        "-W", "ignore:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning",
+    ]
+    env = {
+        **os.environ, "PYTHONPATH": os.pathsep.join((str(root / "src"), str(root))),
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "NILTEST_MODE": "test", "PYTHONUTF8": "1",
+    }
+    success = subprocess.run(
+        [*command, "--fasty-safety-app", f"{EXAMPLE}:app",
+         "--fasty-safety-design", EXAMPLE,
+         "--fasty-safety-niltest", f"{EXAMPLE}:run_authorization_cases"],
+        cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=30,
+    )
+    assert success.returncode == 0, success.stdout + success.stderr
+    assert "1 passed" in success.stdout
+
+    failure = subprocess.run(
+        [*command, "--fasty-safety-app", "main:app"],
+        cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=30,
+    )
+    assert failure.returncode == 1, failure.stdout + failure.stderr
+    assert "SEC008" in failure.stdout

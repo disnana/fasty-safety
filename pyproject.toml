@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=65", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fasty-safety"
+version = "0.2.0"
+description = "Inspect, audit and declare FastAPI endpoints."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["fastapi>=0.136.1,<0.137"]
+
+[project.optional-dependencies]
+niltest = ["niltest>=1.2.1,<1.3"]
+pytest = ["pytest>=8"]
+test = ["pytest>=8", "httpx>=0.28,<1", "mypy>=1.19,<2", "niltest>=1.2.1,<1.3"]
+
+[project.scripts]
+fasty-safety = "fasty_safety.cli:main"
+
+[project.entry-points.pytest11]
+fasty_safety = "fasty_safety.pytest_plugin"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fasty_safety = ["py.typed"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+filterwarnings = [
+    "error",
+    # Older Starlette TestClient releases access AnyIO's deprecated type alias.
+    "ignore:The anyio\\.abc\\.BlockingPortal alias is deprecated:DeprecationWarning:starlette.testclient",
+]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src", "main.py", "docs/examples"]
+mypy_path = "src"
