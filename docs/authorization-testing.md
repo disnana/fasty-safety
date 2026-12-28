@@ -1,6 +1,6 @@
 # NilTest による認可テスト
 
-[English](en/authorization-testing.md)
+[目次](index.md) · [English](en/authorization-testing.md)
 
 認可ルールをリクエストで確認し、必須ケースが未実行または失敗したときに CI を失敗させるための連携です。NilTest は任意の依存関係です。
 
@@ -9,6 +9,8 @@ python -m pip install -e ".[test]"
 ```
 
 シェルで `NILTEST_MODE=test` を設定します。PowerShell では `$env:NILTEST_MODE = "test"`、Bash では `export NILTEST_MODE=test` です。
+
+[サンプルの実行手順と期待値](examples.md) · [判定の仕組み](architecture.md)
 
 ## コンソールと pytest
 

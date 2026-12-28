@@ -1,6 +1,6 @@
 # Trial application
 
-[日本語](../validation.md)
+[Contents](index.md) · [日本語](../validation.md)
 
 The library is exercised against a local FastAPI service with session authentication. The trial covers route declaration, startup auditing, and authorization through real requests. The local service and its SQLite files are outside the public examples.
 
@@ -14,12 +14,14 @@ The library is exercised against a local FastAPI service with session authentica
 
 ## Behavior covered
 
+The trial app disables Swagger UI, ReDoc and OpenAPI and allows the hosts `localhost`, `127.0.0.1` and `testserver`. It uses `Mode.STRICT` at startup and adds `require_behavior_tests = True` for tests. The structural audit has no exceptions.
+
 - Anonymous requests cannot read the current user, log out, or refresh a session.
 - Logout revokes both access and refresh for the session.
 - Refresh attempts for another account or session are denied. After each denial, both accounts' session rows are unchanged in the in-memory database and on-disk SQLite, and the owner can still refresh.
 - After refresh, both previous credentials are denied, and the new access credential works.
 - When requests concurrently refresh the same credential, exactly one succeeds.
-- The admin report returns `401` to an anonymous caller, `403` to a regular user or an administrator without the grant, and `200` to an administrator with `report:read`. NilTest verifies the actual HTTP method and path as well.
+- The admin report returns `401` to an anonymous caller, `403` to a member with the grant or an administrator without it, and `200` to an administrator with `report:read`. NilTest verifies the actual HTTP method and path as well.
 
 ### Required refresh cases
 

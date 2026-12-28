@@ -1,6 +1,6 @@
 # Authorization tests
 
-[日本語](../authorization-testing.md)
+[Contents](index.md) · [日本語](../authorization-testing.md)
 
 Use NilTest to verify real HTTP requests and fail CI when a required authorization case is missing or fails.
 
@@ -9,6 +9,8 @@ python -m pip install -e ".[test]"
 ```
 
 Set `NILTEST_MODE=test` in the shell. In Bash, use `export NILTEST_MODE=test`. In PowerShell, use `$env:NILTEST_MODE = "test"`.
+
+[Sample commands and expected results](examples.md) · [How decisions work](architecture.md)
 
 ## Run in the console or with pytest
 

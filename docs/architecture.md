@@ -1,6 +1,6 @@
 # 仕組み
 
-[English](en/architecture.md)
+[目次](index.md) · [English](en/architecture.md)
 
 fasty-safety は、Python で宣言した設計を FastAPI のルート登録、構造監査、認可テストで再利用します。既存の FastAPI アプリも、そのまま検査できます。
 
@@ -16,3 +16,23 @@ fasty-safety は、Python で宣言した設計を FastAPI のルート登録、
 Markdown や JSON の設計書には、宣言と構造監査の結果を記録できます。認可ケースの実行結果は [認可テスト](authorization-testing.md) で確認できます。
 
 [機能一覧](features.md) · [使い方](usage.md)
+
+## 登録からリクエストまで
+
+共通基底から継承した `dependencies`、`checks`、`authorization_cases` に派生クラスの指定が加わります。派生クラスにはメソッドとパスを宣言し、登録時にはそのクラスにハンドラーを結び付けます。`register()` は一回の呼び出しで渡したルートを一時ルーターで検証し、全件の検証後にアプリへ追加します。
+
+監査は HTTP メソッドとパスで宣言を引き、FastAPI の依存グラフ上で同一の callable、`use_cache`、明示された `scope`、要求した OAuth スコープの包含を確認します。ファクトリで作ったガードを既存ルートと設計で共有する場合は、一度作った関数を両方に渡します。
+
+リクエストを受けると FastAPI が依存関数を実行します。認証依存が利用者を確定し、各ガードが値を照合します。拒否時は例外を送出します。独自の判定関数で `False` を返すだけでは処理は継続します。標準ガードの宣言値は判定に使われます。`Authorization` で対応付けた独自関数への引数は FastAPI が解決するため、宣言した `roles` などは自動で引数になりません。
+
+## 設定の適用範囲
+
+| 設定 | 効く場所 | 判定 |
+| --- | --- | --- |
+| `mode = Mode.STRICT` | `protect()` が組み込む lifespan | 起動時に残る指摘で `AuditError`。lifespan の実行が必要 |
+| `strict_ignores = True` | 構造監査を行う全経路 | 理由と対象箇所を必須にし、ルール ID と場所の組で抑制 |
+| `require_behavior_tests = True` | CLI の audit と pytest の監査項目 | ランナーを省略すると `behavior=not_run` で総合判定が失敗 |
+
+例外の理由はレビュー用です。同じルールと場所に複数の指摘があればまとめて抑制されます。起動後にルートを追加した場合は再度監査してください。
+
+NilTest 連携は必須の名前が各一回現れ、実行全体が成功したかを確認します。HTTP メソッド、パス、応答、更新前後の状態をどこまで照合するかは各ケースに書きます。[ガードの使い方](guards.md) · [実行例](examples.md)

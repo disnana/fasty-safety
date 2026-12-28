@@ -1,6 +1,6 @@
 # 何ができるか
 
-[English](en/overview.md)
+[目次](index.md) · [English](en/overview.md)
 
 FastAPI アプリの引き継ぎ、認証設計のレビュー、新規ルートの追加、CI での認可確認に使えます。
 

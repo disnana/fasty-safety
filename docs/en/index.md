@@ -4,6 +4,17 @@
 
 **A Python library for checking whether FastAPI routes enforce the intended authentication and authorization.** Inspect an existing app, check it against a design, and use real requests to verify which callers are allowed or denied.
 
+## Find a task
+
+| Goal | Instructions and code | What to check |
+| --- | --- | --- |
+| Review an existing API | [Inspect, audit and export](usage.md) | [Rules and finding IDs](features.md) |
+| Develop with type hints | [Runnable examples](examples.md) | [Registration and inheritance](architecture.md) |
+| Restrict an operation | [Authorization guards](guards.md) | [Report access decisions](examples.md) |
+| Verify access in CI | [NilTest and pytest](authorization-testing.md) | [Session checks](validation.md) |
+
+## Documentation
+
 - [What you can do](overview.md) — when to adopt fasty-safety and what you can verify
 - [How it works](architecture.md) — how design, route registration, audits, and authorization tests fit together
 - [Features](features.md) — APIs, outputs, and audit rules

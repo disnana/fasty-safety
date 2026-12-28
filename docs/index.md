@@ -4,6 +4,17 @@
 
 **FastAPI のルートが、意図した認証・認可で動いているかを確かめる Python ライブラリです。** 既存のルートを一覧し、設計とのずれを見つけ、実際のリクエストで拒否・許可を確認できます。
 
+## 目的から選ぶ
+
+| 目的 | 手順・コード | 判断に使う情報 |
+| --- | --- | --- |
+| 既存 API を調べる | [検査・照合・書き出し](usage.md) | [指摘 ID と機能](features.md) |
+| 型補完を使って実装する | [実行できる例](examples.md) | [登録と継承の仕組み](architecture.md) |
+| 操作を制限する | [認可ガード](guards.md) | [管理レポートの判定例](examples.md) |
+| CI で許可と拒否を確認する | [NilTest と pytest](authorization-testing.md) | [セッションの検証結果](validation.md) |
+
+## ドキュメント一覧
+
 - [何ができるか](overview.md) — 導入場面と、確認できること
 - [仕組み](architecture.md) — 設計・ルート・監査・認可テストの関係
 - [機能一覧](features.md) — 提供する API と監査項目

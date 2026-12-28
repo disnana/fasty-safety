@@ -1,6 +1,6 @@
 # 機能一覧
 
-[English](en/features.md)
+[目次](index.md) · [English](en/features.md)
 
 | 機能 | 主な API・コマンド | 確認できる情報 |
 | --- | --- | --- |
@@ -13,6 +13,8 @@
 | 認可テストの確認 | NilTest 連携、pytest プラグイン | 設計上の必須ケースが実行済みで合格したか。CI では挙動テストの実行も必須にできる |
 
 監査メッセージと設計書き出しは日本語・英語に対応します。指摘 ID と JSON のキーは共通です。
+
+[ガードの使い方](guards.md) · [実行例](examples.md) · [監査設定と判定の仕組み](architecture.md)
 
 ## 監査項目
 

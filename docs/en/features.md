@@ -1,6 +1,6 @@
 # Features
 
-[日本語](../features.md)
+[Contents](index.md) · [日本語](../features.md)
 
 | Feature | Main API or command | What it provides |
 | --- | --- | --- |
@@ -13,6 +13,8 @@
 | Authorization testing | NilTest integration and pytest plugin | Checks that required cases ran and passed. CI can require a behavior test run |
 
 Audit messages and design exports support Japanese and English. Finding IDs and JSON keys stay stable.
+
+[Guard usage](guards.md) · [Examples](examples.md) · [Configuration and behavior](architecture.md)
 
 ## Audit rules
 

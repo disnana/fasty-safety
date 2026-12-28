@@ -1,6 +1,6 @@
 # Usage
 
-[日本語](../usage.md)
+[Contents](index.md) · [日本語](../usage.md)
 
 ## Install from the repository
 
@@ -21,6 +21,8 @@ fasty-safety audit main:app --lang en --json
 fasty-safety export main:app --output design.py
 fasty-safety audit main:app --design design
 ```
+
+The last command reports `SEC008` and exits with code `1` until you review the draft and declare authentication.
 
 `main:app` is the bundled example. Importing an app runs its top-level Python code, so point the CLI at a trusted module. Exit codes are `0` for success, `1` for findings or failed tests, and `2` for command or import errors.
 
@@ -64,54 +66,7 @@ report = audit(app)
 
 Use `Auth.REQUIRED` and an authentication dependency on protected routes. Put shared access rules on a base class. Inherited dependencies and checks continue to apply to subclasses. Use `checks` for additional rejecting dependencies. When you declare `roles`, `plans`, or `permissions`, attach the corresponding rejecting dependencies with `Authorization`.
 
-### Require a role
-
-```python
-from fasty_safety import GET, Auth, Endpoint, require_role
-from security import Role, authenticate, current_role
-
-
-class AdminReport(Endpoint, method=GET, path="/admin/report"):
-    auth = Auth.REQUIRED
-    dependencies = authenticate
-    checks = require_role(Role.ADMIN, current_role=current_role)
-```
-
-`current_role` is a FastAPI dependency that reads a server-controlled role for the authenticated user. The authentication dependency handles unauthenticated requests. The role check returns `403` when the role does not match. Return a member of the same enum when using an enum, or use strings on both sides. Markdown and JSON design exports show the required role and its source. See the [runnable example](../examples/niltest_authorization.py).
-
-### Require a permission
-
-Use `require_permission()` in `checks` to require an exact grant. A tuple of checks requires all of them to pass.
-
-```python
-from fasty_safety import GET, require_permission, require_role
-
-
-class AdminReport(SessionEndpoint, method=GET, path="/admin/report"):
-    checks = (
-        require_role(Role.ADMIN, current_role=current_role),
-        require_permission(Permission.REPORT_READ, current_permissions=current_permissions),
-    )
-```
-
-`SessionEndpoint` declares the application's authentication dependency. The `current_permissions` dependency loads grants from server-side data for the authenticated user and returns a sequence or set. The guard requires an exact string or the same enum member, and returns `403` when the grant is missing. Markdown and JSON exports show the required permission and its source. [Runnable example](../examples/niltest_authorization.py)
-
-### Check ownership
-
-```python
-from fasty_safety import PUT, require_owner
-from security import AuthenticatedEndpoint, current_user_id, post_owner_id
-
-
-class UpdatePost(AuthenticatedEndpoint, method=PUT, path="/posts/{post_id}"):
-    checks = require_owner(actor_id=current_user_id, owner_id=post_owner_id)
-```
-
-`current_user_id` returns the identity from verified credentials. **`post_owner_id` must load the post on the server and return its stored owner ID.** The request's `author_id` is caller-supplied and cannot establish ownership. Use matching integer IDs or matching non-blank string IDs. Missing or mismatched IDs produce `403`. To preserve an existing error response, supply an `on_denied` function that returns an `HTTPException`.
-
-`require_owner()` checks that the IDs match at request time. Put the owner ID in the application's update or delete condition to handle ownership changes between the check and the write. The trial app's `/refresh` update checks the session ID, account ID, and previous credential in the database query. See the [trial application](validation.md).
-
-The class keyword form above makes the method and path visible to type checkers. Python class attributes and `class Health(GET("/health"))` also work. The latter uses a dynamic base class. See the [typed example](../examples/typed_service.py) for a complete application.
+See [authorization guards](guards.md) for roles, permissions and ownership, and [examples](examples.md) to run them. For IDE completion and mypy, prefer class keywords over a dynamic base such as `GET("/health")`.
 
 ## Audit on startup or in pytest
 
@@ -122,11 +77,14 @@ from fasty_safety import Config, Ignore, Language, Mode, Security, protect
 class SafetyConfig(Config):
     mode = Mode.STRICT
     language = Language.EN
-    ignore = Ignore(Security.DOCS, reason="Documentation is intentionally exposed")
+    strict_ignores = True
+    ignore = Ignore(Security.DOCS, reason="Internal documentation", location="/docs")
 
 
 protect(app, config=SafetyConfig)
 ```
+
+With `strict_ignores = True`, every exception needs a nonblank reason and location. Copy the exact `location` from a finding. Invalid exceptions raise `ValueError`. The default also accepts rule-wide exceptions. [Configuration scope](architecture.md)
 
 `WARN` reports findings during startup. `STRICT` stops startup when findings remain. `OFF` disables automatic audit. A direct `audit()` still evaluates the configured rules. Use `Ignore(..., location="GET /legacy")` to scope an exception to one finding location.
 

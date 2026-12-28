@@ -1,6 +1,6 @@
 # What you can do
 
-[日本語](../overview.md)
+[Contents](index.md) · [日本語](../overview.md)
 
 Use fasty-safety when taking over a FastAPI app, reviewing access rules, adding routes, or keeping authorization cases in CI.
 
