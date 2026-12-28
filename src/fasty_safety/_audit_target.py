@@ -38,6 +38,7 @@ class NilTestAudit:
 class TargetAuditData(AuditData):
     structure_passed: bool
     behavior: Literal["not_run", "passed", "failed"]
+    behavior_required: NotRequired[bool]
     niltest: NotRequired[NilTestAuditData]
 
 
@@ -45,10 +46,13 @@ class TargetAuditData(AuditData):
 class TargetAudit:
     structure: AuditReport
     niltest: NilTestAudit | None = None
+    behavior_required: bool = False
 
     @property
     def passed(self) -> bool:
-        return self.structure.passed and (self.niltest is None or self.niltest.passed)
+        if self.niltest is None:
+            return self.structure.passed and not self.behavior_required
+        return self.structure.passed and self.niltest.passed
 
     @property
     def behavior(self) -> Literal["not_run", "passed", "failed"]:
@@ -66,6 +70,8 @@ class TargetAudit:
             + "\n" + translate(language, "Behavior tests: {status}", status=behavior)
             + "\n\n" + self.structure.summary()
         )
+        if self.behavior_required and self.niltest is None:
+            text += "\n" + translate(language, "Behavior tests are required. Provide a NilTest runner.")
         if self.niltest is not None:
             text += "\n" + translate(
                 self.structure.language, "NilTest: {passed} passed, {failed} failed.",
@@ -82,6 +88,8 @@ class TargetAudit:
             "behavior": self.behavior,
             "findings": self.structure.to_dict()["findings"],
         }
+        if self.behavior_required:
+            data["behavior_required"] = True
         if self.niltest is not None:
             data["niltest"] = self.niltest.to_dict()
         return data
@@ -135,10 +143,11 @@ def audit_target(
     config = load_config(config_target)
 
     structure = audit(app, design=design, config=config, language=language)
-    if niltest_target is None:
-        return TargetAudit(structure)
-    assert design is not None
-    return TargetAudit(structure, _run_niltest(app, design, niltest_target, structure.language))
+    niltest = None
+    if niltest_target is not None:
+        assert design is not None
+        niltest = _run_niltest(app, design, niltest_target, structure.language)
+    return TargetAudit(structure, niltest, behavior_required=config.require_behavior_tests)
 
 
 def _run_niltest(app: FastAPI, design: Design, target: str, language: Language) -> NilTestAudit:

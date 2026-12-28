@@ -179,6 +179,23 @@ class AdminReport(Endpoint, method=GET, path="/admin/report"):
 
 `current_role` はサーバーが管理するロールを返す FastAPI の依存関数です。認証依存が未認証のリクエストを拒否し、ロールガードはロールが一致しなければ `403` を返します。Enum を使う場合は同じ Enum のメンバーを返します。文字列にも対応します。設計の Markdown と JSON には必要なロールと取得元が出力されます。[実行できる例](examples/niltest_authorization.py)
 
+### 操作権限を要求する
+
+`require_permission()` は、認証済みの利用者に特定の操作権限があることを `checks` で確認します。複数のチェックはタプルで並べ、すべての通過を要求できます。
+
+```python
+from fasty_safety import GET, require_permission, require_role
+
+
+class AdminReport(SessionEndpoint, method=GET, path="/admin/report"):
+    checks = (
+        require_role(Role.ADMIN, current_role=current_role),
+        require_permission(Permission.REPORT_READ, current_permissions=current_permissions),
+    )
+```
+
+`SessionEndpoint` はアプリの認証を宣言した基底クラスです。`current_permissions` は認証済みの利用者をもとに、サーバー側の権限をリスト・タプル・集合などで返す FastAPI 依存関数です。文字列は完全一致、列挙型は同じメンバーが必要です。権限がなければ `403` を返します。Markdown・JSON 出力で要求権限と取得元を確認できます。[実行できるサンプル](examples/niltest_authorization.py)
+
 ### 所有権を確認する
 
 `require_owner()` も既存の `checks` に指定します。認証済みの利用者 ID と、対象リソースの所有者 ID を、それぞれ FastAPI の依存関数から受け取ります。

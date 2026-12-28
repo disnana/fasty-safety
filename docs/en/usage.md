@@ -79,6 +79,23 @@ class AdminReport(Endpoint, method=GET, path="/admin/report"):
 
 `current_role` is a FastAPI dependency that reads a server-controlled role for the authenticated user. The authentication dependency handles unauthenticated requests. The role check returns `403` when the role does not match. Return a member of the same enum when using an enum, or use strings on both sides. Markdown and JSON design exports show the required role and its source. See the [runnable example](../examples/niltest_authorization.py).
 
+### Require a permission
+
+Use `require_permission()` in `checks` to require an exact grant. A tuple of checks requires all of them to pass.
+
+```python
+from fasty_safety import GET, require_permission, require_role
+
+
+class AdminReport(SessionEndpoint, method=GET, path="/admin/report"):
+    checks = (
+        require_role(Role.ADMIN, current_role=current_role),
+        require_permission(Permission.REPORT_READ, current_permissions=current_permissions),
+    )
+```
+
+`SessionEndpoint` declares the application's authentication dependency. The `current_permissions` dependency loads grants from server-side data for the authenticated user and returns a sequence or set. The guard requires an exact string or the same enum member, and returns `403` when the grant is missing. Markdown and JSON exports show the required permission and its source. [Runnable example](../examples/niltest_authorization.py)
+
 ### Check ownership
 
 ```python

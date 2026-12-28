@@ -6,28 +6,51 @@ from fastapi.testclient import TestClient
 from niltest import RunResult, case, docs, run_tests, scenario
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from fasty_safety import GET, Auth, Endpoint, register, require_role
+from fasty_safety import GET, Auth, Config, Endpoint, register, require_permission, require_role
 from fasty_safety.niltest import (
     AuthorizationOutcome,
     assert_authorization_coverage,
     authorization_case_name,
 )
 
+REPORT_REQUIRES_PERMISSION = "Administrator without report:read is denied"
+
 
 def authenticate(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
 ) -> str:
     # In-memory identities for this test service.
-    identities = {"test-member": "member", "test-admin": "admin"}
+    identities = {
+        "test-member": "member", "test-admin": "admin", "test-admin_without_permission": "admin_without_permission",
+    }
     if credentials is None or credentials.credentials not in identities:
         raise HTTPException(401)
     return identities[credentials.credentials]
 
 
+Principal = Annotated[str, Depends(authenticate)]
+
+
+def current_role(principal: Principal) -> str:
+    return "admin" if principal in ("admin", "admin_without_permission") else "member"
+
+
+def current_permissions(principal: Principal) -> frozenset[str]:
+    return frozenset({"report:read"}) if principal == "admin" else frozenset()
+
+
+class CIConfig(Config):
+    require_behavior_tests = True
+
+
 class AdminReport(Endpoint, method=GET, path="/admin/report"):
     auth = Auth.REQUIRED
     dependencies = authenticate
-    checks = require_role("admin", current_role=authenticate)
+    checks = (
+        require_role("admin", current_role=current_role),
+        require_permission("report:read", current_permissions=current_permissions),
+    )
+    authorization_cases = (REPORT_REQUIRES_PERMISSION,)
 
 
 @AdminReport.bind
@@ -49,6 +72,7 @@ def run_authorization_cases(application: FastAPI) -> RunResult:
                  given={"actor": "anonymous"}, returns=401),
             case(authorization_case_name(AdminReport, AuthorizationOutcome.FORBIDDEN),
                  given={"actor": "member"}, returns=403),
+            case(REPORT_REQUIRES_PERMISSION, given={"actor": "admin_without_permission"}, returns=403),
             case(authorization_case_name(AdminReport, AuthorizationOutcome.ALLOWED),
                  given={"actor": "admin"}, returns=200),
         )

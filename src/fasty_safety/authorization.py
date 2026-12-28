@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence, Set
 from dataclasses import dataclass
 from enum import Enum
 
@@ -7,6 +7,8 @@ from fastapi import Depends, HTTPException
 from .design import PolicyValue
 
 _RoleResolver = Callable[..., PolicyValue | None | Awaitable[PolicyValue | None]]
+_Permissions = Sequence[PolicyValue] | Set[PolicyValue]
+_PermissionResolver = Callable[..., _Permissions | None | Awaitable[_Permissions | None]]
 _IdentityResolver = Callable[..., int | str | None | Awaitable[int | str | None]]
 
 
@@ -14,6 +16,12 @@ _IdentityResolver = Callable[..., int | str | None | Awaitable[int | str | None]
 class _RoleRequirement:
     role: PolicyValue
     current_role: _RoleResolver
+
+
+@dataclass(frozen=True)
+class _PermissionRequirement:
+    permission: PolicyValue
+    current_permissions: _PermissionResolver
 
 
 @dataclass(frozen=True)
@@ -44,6 +52,34 @@ def require_role(role: PolicyValue, *, current_role: _RoleResolver) -> Callable[
 def _role_requirement(dependency: object) -> _RoleRequirement | None:
     requirement = getattr(dependency, "_fasty_safety_role", None)
     return requirement if isinstance(requirement, _RoleRequirement) else None
+
+
+def require_permission(
+    permission: PolicyValue, *, current_permissions: _PermissionResolver,
+) -> Callable[..., None]:
+    """Require one exact permission from a trusted FastAPI dependency."""
+    if not isinstance(permission, Enum) and (type(permission) is not str or not permission.strip()):
+        raise ValueError("A required permission must be a nonempty string or an Enum member")
+    if not callable(current_permissions):
+        raise TypeError("current_permissions must be a callable FastAPI dependency")
+
+    def check_permission(actual: _Permissions | None = Depends(current_permissions)) -> None:
+        if isinstance(actual, (Sequence, Set)) and not isinstance(actual, (str, bytes, bytearray)):
+            if isinstance(permission, Enum):
+                allowed = any(value is permission for value in actual)
+            else:
+                allowed = any(type(value) is str and value == permission for value in actual)
+            if allowed:
+                return
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    setattr(check_permission, "_fasty_safety_permission", _PermissionRequirement(permission, current_permissions))
+    return check_permission
+
+
+def _permission_requirement(dependency: object) -> _PermissionRequirement | None:
+    requirement = getattr(dependency, "_fasty_safety_permission", None)
+    return requirement if isinstance(requirement, _PermissionRequirement) else None
 
 
 def require_owner(

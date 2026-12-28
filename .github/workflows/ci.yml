@@ -43,6 +43,13 @@ jobs:
       - if: matrix.dependencies == 'minimum'
         run: python -m pip install -e ".[test]" coverage "fastapi==0.136.1" "starlette==0.46.0" "pydantic==2.9.0"
       - run: python -m coverage run --source=fasty_safety -m pytest
+      - name: Audit the example and require authorization tests
+        env:
+          NILTEST_MODE: test
+        run: >
+          fasty-safety audit docs.examples.niltest_authorization:app
+          --config docs.examples.niltest_authorization:CIConfig
+          --niltest docs.examples.niltest_authorization:run_authorization_cases
       - if: always()
         run: python -m coverage report --show-missing
 

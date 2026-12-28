@@ -72,6 +72,7 @@ _JA = {
     "Application audit": "アプリの構造監査",
     "Structural audit: {status}": "構造監査: {status}",
     "Behavior tests: {status}": "挙動テスト: {status}",
+    "Behavior tests are required. Provide a NilTest runner.": "挙動テストは必須です。NilTest ランナーを指定してください。",
     "Passed": "合格",
     "Failed": "不合格",
     "Not run": "未実行",

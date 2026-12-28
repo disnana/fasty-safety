@@ -30,9 +30,21 @@ python -m pytest --fasty-safety-app docs.examples.niltest_authorization:app --fa
 
 pytest で合格時の監査結果を表示する場合は `-rP` を指定します。
 
+### CI で挙動テストを必須にする
+
+```python
+from fasty_safety import Config
+
+
+class CIConfig(Config):
+    require_behavior_tests = True
+```
+
+CLI の `--config module:CIConfig`、または pytest の `--fasty-safety-config module:CIConfig` で適用します。NilTest ランナーを指定し忘れた場合、構造が合格でも監査コマンドまたは pytest の監査項目が失敗します。JSON には `"behavior_required": true` と `"behavior": "not_run"` が入ります。この設定は CLI の `audit` と pytest の監査項目に適用されます。起動時の `protect()` とエクスポートの監査は構造を確認します。
+
 ## 必須ケース
 
-[実行できるサンプル](examples/niltest_authorization.py)は、FastAPI の TestClient から同じルートに対して未認証、一般ユーザー、管理者としてリクエストを送り、HTTP ステータスを NilTest で照合します。ケースには利用者の別名を渡し、認証情報はテスト用の関数内で解決します。テスト対象サービスでは、テスト用データで実際の認証・認可関数を通してください。
+[実行できるサンプル](examples/niltest_authorization.py)は、FastAPI の TestClient で未認証、一般ユーザー、操作権限のない管理者、操作権限を持つ管理者から同じルートにリクエストを送り、HTTP ステータスを NilTest で照合します。ケースには利用者の別名を渡し、認証情報はテスト用の関数内で解決します。テスト対象サービスでは、テスト用データで実際の認証・認可関数を通してください。
 
 `assert_authorization_coverage(app, result=result)` は、すべての登録済み FastAPI HTTP ルートに設計があり、認証必須ルートに `anonymous` と `allowed` のケースがあることを確認します。認可チェックやロール等の制約が宣言されているルートには `forbidden` も必要です。NilTest の実行結果で、必須ケースがちょうど一度実行され、結果全体が成功したときに CI が通ります。
 

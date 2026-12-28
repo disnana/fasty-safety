@@ -8,8 +8,9 @@
 | Design audit | `audit()` / `audit` | Finding IDs, locations, evidence, and suggested actions |
 | Route registration | `Endpoint.bind()` / `register()` | Registers declared methods, paths, and dependencies. Rejects missing authentication dependencies and detected route conflicts |
 | Startup audit | `protect()` | Emits warnings, fails startup on findings, or disables automatic auditing |
+| Request authorization | `require_role()` / `require_permission()` / `require_owner()` | Requires a role, an explicit permission, or matching owner IDs through `checks` |
 | Design export | `export_design()` / `export` | Python drafts, Markdown review documents, and structured JSON |
-| Authorization testing | NilTest integration and pytest plugin | Checks that required cases from the design ran and passed |
+| Authorization testing | NilTest integration and pytest plugin | Checks that required cases ran and passed. CI can require a behavior test run |
 
 Audit messages and design exports support Japanese and English. Finding IDs and JSON keys stay stable.
 

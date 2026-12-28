@@ -14,7 +14,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fasty_safety import (
     GET, POST, AuditError, Auth, Authorization, Config, Endpoint, Ignore, Mode, Security,
-    Language, SecurityWarning, audit, export_design, inspect, protect, register, require_owner, require_role,
+    Language, SecurityWarning, audit, export_design, inspect, protect, register, require_owner,
+    require_permission, require_role,
 )
 from fasty_safety import _i18n
 from fasty_safety.cli import main
@@ -214,6 +215,51 @@ def test_standard_role_check_requires_the_declared_enum_member():
     findings = audit(app, language="en").findings
     assert [finding.rule for finding in findings] == [Security.AUTH_MISMATCH]
     assert "current_role" in findings[0].message
+
+
+def test_standard_permission_check_requires_exact_grant_and_audits_its_source():
+    class Permission(StrEnum):
+        READ = "report:read"
+
+    class OtherPermission(StrEnum):
+        READ = "report:read"
+
+    async def current_permissions() -> frozenset[Permission]:
+        return frozenset({Permission.READ})
+
+    check = require_permission(Permission.READ, current_permissions=current_permissions)
+    assert check([Permission.READ]) is None
+    for actual in (None, [], "report:read", {"report:read": True}, {"*"}, {"report:read"}, {OtherPermission.READ}):
+        with pytest.raises(HTTPException) as error:
+            check(actual)
+        assert error.value.status_code == 403
+    with pytest.raises(ValueError, match="nonempty"):
+        require_permission(" ", current_permissions=current_permissions)
+
+    def authenticate() -> None:
+        pass
+
+    class Report(Endpoint, method=GET, path="/permission-report"):
+        auth = Auth.REQUIRED
+        dependencies = authenticate
+        checks = check
+        handler = staticmethod(lambda: {})
+
+    app = quiet_app()
+    register(app, Report)
+    assert audit(app).passed
+    with TestClient(app) as client:
+        assert client.get("/permission-report").status_code == 200
+    document = json.loads(export_design(app, format="json"))
+    permission_check, = document["endpoints"][0]["checks"]
+    assert permission_check["required_permission"].endswith(".Permission.READ")
+    assert permission_check["permission_source"].endswith(".current_permissions")
+    assert "required_permission=" in export_design(app, format="md")
+
+    app.dependency_overrides[current_permissions] = lambda: None
+    findings = audit(app, language="en").findings
+    assert [finding.rule for finding in findings] == [Security.AUTH_MISMATCH]
+    assert "current_permissions" in findings[0].message
 
 
 def test_standard_owner_check_fails_closed_and_audits_identity_sources():

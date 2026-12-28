@@ -8,7 +8,7 @@ The library is exercised against a local FastAPI service with session authentica
 
 | Stage | What it does |
 | --- | --- |
-| Route design | Declares access requirements for all eight routes and uses the standard role guard on the admin report. |
+| Route design | Declares access requirements for all eight routes and requires both the administrator role and `report:read` on the admin report. |
 | Startup | Registers routes from the design and audits the resulting configuration. |
 | pytest and NilTest | Exercises the real app with temporary SQLite and checks access decisions and session state. |
 
@@ -19,7 +19,7 @@ The library is exercised against a local FastAPI service with session authentica
 - Refresh attempts for another account or session are denied. After each denial, both accounts' session rows are unchanged in the in-memory database and on-disk SQLite, and the owner can still refresh.
 - After refresh, both previous credentials are denied, and the new access credential works.
 - When requests concurrently refresh the same credential, exactly one succeeds.
-- The admin report returns `401` to an anonymous caller, `403` to a regular user, and `200` to an administrator. NilTest verifies the actual HTTP method and path as well.
+- The admin report returns `401` to an anonymous caller, `403` to a regular user or an administrator without the grant, and `200` to an administrator with `report:read`. NilTest verifies the actual HTTP method and path as well.
 
 ### Required refresh cases
 

@@ -64,12 +64,21 @@ def test_cli_combines_niltest_and_structure_as_json(monkeypatch, capsys, tmp_pat
     assert json.loads(captured.out) == {
         "passed": True, "findings": [],
         "structure_passed": True, "behavior": "passed",
-        "niltest": {"passed": True, "passed_cases": 3, "failed_cases": 0, "problems": []},
+        "niltest": {"passed": True, "passed_cases": 4, "failed_cases": 0, "problems": []},
     }
     assert "Report access" in captured.err
     assert main(["audit", f"{EXAMPLE}:app", "--json"]) == 0
     without_runner = json.loads(capsys.readouterr().out)
     assert without_runner["structure_passed"] and without_runner["behavior"] == "not_run"
+    required = ["--config", f"{EXAMPLE}:CIConfig"]
+    assert main(["audit", f"{EXAMPLE}:app", *required, "--json"]) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        **without_runner, "passed": False, "behavior_required": True,
+    }
+    assert main(["audit", f"{EXAMPLE}:app", *required, "--lang", "ja"]) == 1
+    assert "挙動テストは必須です" in capsys.readouterr().out
+    assert main([*args, *required]) == 0
+    assert json.loads(capsys.readouterr().out)["behavior_required"] is True
 
     def incomplete_runner(application):
         result = run_authorization_cases(application)
@@ -105,11 +114,20 @@ def test_pytest_plugin_runs_audit_as_an_item(tmp_path):
     }
     success = subprocess.run(
         [*command, "--fasty-safety-app", f"{EXAMPLE}:app",
+         "--fasty-safety-config", f"{EXAMPLE}:CIConfig",
          "--fasty-safety-niltest", f"{EXAMPLE}:run_authorization_cases"],
         cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=30,
     )
     assert success.returncode == 0, success.stdout + success.stderr
     assert "1 passed" in success.stdout
+
+    missing_runner = subprocess.run(
+        [*command, "--fasty-safety-app", f"{EXAMPLE}:app",
+         "--fasty-safety-config", f"{EXAMPLE}:CIConfig", "--fasty-safety-lang", "en"],
+        cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=30,
+    )
+    assert missing_runner.returncode == 1, missing_runner.stdout + missing_runner.stderr
+    assert "Behavior tests are required" in missing_runner.stdout
 
     (tmp_path / "plain_app.py").write_text(
         "from fastapi import FastAPI\napp = FastAPI()\napp.get('/')(lambda: {})\n",

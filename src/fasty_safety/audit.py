@@ -9,7 +9,7 @@ from fastapi.routing import APIRoute
 
 from ._i18n import Language, LanguageSetting, resolve_language, translate
 from ._registry import registered_design
-from .authorization import _owner_requirement, _role_requirement
+from .authorization import _owner_requirement, _permission_requirement, _role_requirement
 from .design import Auth, Config, Design, EndpointSpec, Ignore, Security, endpoint_specs
 from .inspection import (
     broad_cors, dependency_nodes, has_host_restriction, is_builtin_route,
@@ -174,9 +174,12 @@ def _endpoint_findings(
         callback = dependency.dependency
         role = _role_requirement(callback)
         owner = _owner_requirement(callback)
+        permission = _permission_requirement(callback)
         policy_callbacks = [callback]
         if role is not None:
             policy_callbacks.append(role.current_role)
+        if permission is not None:
+            policy_callbacks.append(permission.current_permissions)
         if owner is not None:
             policy_callbacks.extend((owner.actor_id, owner.owner_id))
         for policy_callback in policy_callbacks:

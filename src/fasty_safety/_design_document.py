@@ -7,7 +7,7 @@ from fastapi.params import Depends
 
 from ._i18n import Language, translate
 from .audit import AuditData, AuditReport
-from .authorization import _owner_requirement, _role_requirement
+from .authorization import _owner_requirement, _permission_requirement, _role_requirement
 from .design import Endpoint, EndpointSpec, _as_dependency, _items
 from .inspection import _name
 
@@ -19,6 +19,8 @@ class DependencyDeclaration(TypedDict):
     security_scopes: list[str]
     required_role: NotRequired[str]
     role_source: NotRequired[str]
+    required_permission: NotRequired[str]
+    permission_source: NotRequired[str]
     actor_id_source: NotRequired[str]
     owner_id_source: NotRequired[str]
 
@@ -68,6 +70,12 @@ def _dependency_document(dependency: Depends) -> DependencyDeclaration:
         role = requirement.role
         result["required_role"] = f"{_name(type(role))}.{role.name}" if isinstance(role, Enum) else role
         result["role_source"] = _name(requirement.current_role)
+    if (permission_check := _permission_requirement(dependency.dependency)) is not None:
+        permission = permission_check.permission
+        result["required_permission"] = (
+            f"{_name(type(permission))}.{permission.name}" if isinstance(permission, Enum) else permission
+        )
+        result["permission_source"] = _name(permission_check.current_permissions)
     if (ownership := _owner_requirement(dependency.dependency)) is not None:
         result["actor_id_source"] = _name(ownership.actor_id)
         result["owner_id_source"] = _name(ownership.owner_id)
@@ -153,6 +161,10 @@ def _dependency_line(dependency: DependencyDeclaration) -> str:
         options.append(f"required_role={dependency['required_role']}")
     if "role_source" in dependency:
         options.append(f"role_source={dependency['role_source']}")
+    if "required_permission" in dependency:
+        options.append(f"required_permission={dependency['required_permission']}")
+    if "permission_source" in dependency:
+        options.append(f"permission_source={dependency['permission_source']}")
     if "actor_id_source" in dependency:
         options.append(f"actor_id_source={dependency['actor_id_source']}")
     if "owner_id_source" in dependency:

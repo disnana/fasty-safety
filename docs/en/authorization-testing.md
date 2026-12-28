@@ -12,7 +12,7 @@ Set `NILTEST_MODE=test` in the shell. In Bash, use `export NILTEST_MODE=test`. I
 
 ## Run in the console or with pytest
 
-The [runnable example](../examples/niltest_authorization.py) sends requests to the same protected route as an anonymous user, a regular user, and an administrator. The runner accepts a FastAPI app and returns a `niltest.RunResult`.
+The [runnable example](../examples/niltest_authorization.py) sends requests to the same protected route as an anonymous user, a regular user, and administrators with and without the required permission. The runner accepts a FastAPI app and returns a `niltest.RunResult`.
 
 ```sh
 fasty-safety audit docs.examples.niltest_authorization:app --niltest docs.examples.niltest_authorization:run_authorization_cases --json
@@ -20,6 +20,18 @@ python -m pytest --fasty-safety-app docs.examples.niltest_authorization:app --fa
 ```
 
 Both commands use the design recorded by `register()`. An explicit design can be supplied through `--design` or `--fasty-safety-design`. The report shows structural auditing and behavior tests on separate lines. JSON uses `structure_passed` for the audit result and `behavior` for `passed`, `failed`, or `not_run`. The `niltest` section gives case counts and missing case details. The pytest plugin adds one audit item to the suite. Use `-rP` to display the report when that item passes.
+
+### Require behavior tests in CI
+
+```python
+from fasty_safety import Config
+
+
+class CIConfig(Config):
+    require_behavior_tests = True
+```
+
+Select this class with `--config module:CIConfig` for the audit command or `--fasty-safety-config module:CIConfig` for pytest. Omitting the NilTest runner fails the command or audit item even when the structural audit passes. JSON reports `"behavior_required": true` and `"behavior": "not_run"`. This setting applies to CLI audits and the pytest audit item. Startup protection and design export check structure.
 
 ## Declare the cases that CI must see
 
