@@ -127,32 +127,60 @@ def _example_path(route: Route | Mount) -> str | None:
     return _PARAMETER_NAME.sub(lambda match: values[match[1]], route.path_format)
 
 
-def shadowing_route(earlier_routes: Iterable[BaseRoute], route: APIRoute, method: str) -> Route | Mount | None:
-    """Find an earlier route with a matching pattern or a shared concrete path."""
-    candidate = _example_path(route)
-    pattern = re.sub(r"\(\?P<[^>]+>", "(?:", route.path_regex.pattern)
-    for earlier in earlier_routes:
-        if not isinstance(earlier, (Route, Mount)):
-            continue
-        if isinstance(earlier, Route):
-            if earlier.methods is not None and method not in earlier.methods:
+@dataclass(frozen=True)
+class _RoutePattern:
+    route: Route | Mount
+    pattern: str
+    example: str | None
+
+    @classmethod
+    def build(cls, route: Route | Mount) -> "_RoutePattern":
+        pattern = re.sub(r"\(\?P<[^>]+>", "(?:", route.path_regex.pattern)
+        example = _example_path(route)
+        if example is not None and not route.path_regex.fullmatch(example):
+            example = None
+        return cls(route, pattern, example)
+
+
+class RouteIndex:
+    """Keep route order and computed patterns for a single audit or registration."""
+
+    def __init__(self, routes: Iterable[BaseRoute] = ()) -> None:
+        self._literal: dict[str, list[tuple[int, Route]]] = {}
+        self._dynamic: list[_RoutePattern] = []
+        for route in routes:
+            self.add(route)
+
+    def add(self, route: BaseRoute) -> None:
+        if isinstance(route, Route) and not route.param_convertors:
+            # Only dynamic routes before this literal can take precedence over it.
+            self._literal.setdefault(route.path, []).append((len(self._dynamic), route))
+        elif isinstance(route, (Route, Mount)):
+            self._dynamic.append(_RoutePattern.build(route))
+
+    def shadowing_route(self, route: APIRoute, method: str) -> Route | Mount | None:
+        limit = len(self._dynamic)
+        literal = None
+        if not route.param_convertors:
+            for position, earlier in self._literal.get(route.path, ()):
+                if earlier.methods is None or method in earlier.methods:
+                    limit, literal = position, earlier
+                    break
+        if not limit:
+            return literal
+        candidate = _RoutePattern.build(route)
+        for index in range(limit):
+            prior = self._dynamic[index]
+            previous = prior.route
+            if isinstance(previous, Route) and previous.methods is not None and method not in previous.methods:
                 continue
-            # Starlette uses a literal route before a general route for explicit exceptions.
-            if not earlier.param_convertors:
-                if not route.param_convertors and earlier.path == route.path:
-                    return earlier
-                continue
-        earlier_pattern = re.sub(r"\(\?P<[^>]+>", "(?:", earlier.path_regex.pattern)
-        if pattern == earlier_pattern:
-            return earlier
-        if (candidate is not None and route.path_regex.fullmatch(candidate)
-                and earlier.path_regex.fullmatch(candidate)):
-            return earlier
-        earlier_example = _example_path(earlier)
-        if (earlier_example is not None and earlier.path_regex.fullmatch(earlier_example)
-                and route.path_regex.fullmatch(earlier_example)):
-            return earlier
-    return None
+            if candidate.pattern == prior.pattern:
+                return previous
+            if candidate.example is not None and previous.path_regex.fullmatch(candidate.example):
+                return previous
+            if prior.example is not None and route.path_regex.fullmatch(prior.example):
+                return previous
+        return literal
 
 
 def is_builtin_route(route: BaseRoute) -> bool:

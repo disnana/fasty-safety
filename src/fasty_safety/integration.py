@@ -1,7 +1,6 @@
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from copy import copy
-from itertools import chain, islice
 from types import ModuleType
 from typing import cast
 
@@ -13,7 +12,7 @@ from starlette.types import Lifespan
 from ._registry import remember_design
 from .audit import AuditError, audit, contract_mismatches, warn
 from .design import Auth, Config, Design, Mode, endpoint_specs
-from .inspection import shadowing_route
+from .inspection import RouteIndex
 
 
 def register(app: FastAPI, design: Design) -> None:
@@ -23,6 +22,7 @@ def register(app: FastAPI, design: Design) -> None:
     staged = copy(app.router)
     staged.routes = []
     specs = endpoint_specs(design)
+    earlier_routes = RouteIndex(app.routes)
     for spec in specs.values():
         endpoint = spec.declaration
         location = f"{spec.method} {spec.path}"
@@ -40,7 +40,6 @@ def register(app: FastAPI, design: Design) -> None:
         if "handler" not in vars(endpoint) or not callable(endpoint.handler):
             raise ValueError(f"{location}: bind a handler to {endpoint.__name__}")
 
-        earlier_routes = chain(app.routes, islice(staged.routes, len(staged.routes)))
         staged.add_api_route(
             spec.path, endpoint.handler,
             methods=[spec.method],
@@ -54,9 +53,10 @@ def register(app: FastAPI, design: Design) -> None:
         route = staged.routes[-1]
         if not isinstance(route, APIRoute):
             raise TypeError(f"{location}: the router must create an APIRoute")
-        earlier = shadowing_route(earlier_routes, route, spec.method)
+        earlier = earlier_routes.shadowing_route(route, spec.method)
         if earlier is not None:
             raise ValueError(f"{location}: conflicts with earlier route {earlier.path}")
+        earlier_routes.add(route)
         mismatches = tuple(contract_mismatches(route, spec))
         if mismatches:
             raise ValueError(f"{location}: {' '.join(mismatches)}")

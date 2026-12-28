@@ -1,7 +1,6 @@
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from functools import partial
-from itertools import islice
 from typing import TextIO, TypedDict, cast
 import warnings
 
@@ -14,7 +13,7 @@ from .authorization import _owner_requirement, _permission_requirement, _role_re
 from .design import Auth, Config, Design, EndpointSpec, Ignore, Security, endpoint_specs
 from .inspection import (
     broad_cors, dependency_nodes, has_host_restriction, is_builtin_route,
-    path_parameters, request_models, shadowing_route,
+    path_parameters, request_models, RouteIndex,
 )
 
 
@@ -236,10 +235,13 @@ def audit(
     specs = endpoint_specs(design) if design is not None else {}
     findings = list(_settings(app, resolved))
     matched = set()
-    for index, route in enumerate(app.routes):
+    earlier_routes = RouteIndex()
+    for route in app.routes:
         if is_builtin_route(route):
+            earlier_routes.add(route)
             continue
         if not isinstance(route, APIRoute):
+            earlier_routes.add(route)
             findings.append(finding(
                 Security.UNSUPPORTED_ROUTE, "Route is outside the HTTP API audit.",
                 getattr(route, "path", None) or "app", type(route).__name__,
@@ -249,7 +251,7 @@ def audit(
         for method in sorted(route.methods):
             key = method, route.path
             location = f"{method} {route.path}"
-            earlier = shadowing_route(islice(app.routes, index), route, method)
+            earlier = earlier_routes.shadowing_route(route, method)
             if earlier is not None:
                 findings.append(finding(
                     Security.AMBIGUOUS_ROUTE, "An earlier route also handles requests for this route.",
@@ -267,6 +269,7 @@ def audit(
                     "No declaration matches the HTTP method and path.",
                     "Add a matching Endpoint declaration.",
                 ))
+        earlier_routes.add(route)
     for method, path in specs.keys() - matched:
         findings.append(finding(
             Security.MISSING_ROUTE, "Designed route is missing.", f"{method} {path}",

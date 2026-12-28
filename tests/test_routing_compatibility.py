@@ -68,6 +68,22 @@ def test_static_routes_and_websockets_coexist_with_general_http_routes():
             assert socket.receive_text() == "alice"
 
 
+def test_route_index_preserves_first_match_and_is_rebuilt_for_each_audit():
+    app = FastAPI(openapi_url=None)
+    app.post("/records/me")(lambda: {})
+    app.get("/records/{name}")(lambda name: {})
+    app.get("/records/me")(lambda: {})
+    app.get("/records/me")(lambda: {})
+
+    def conflicts():
+        return [item.evidence for item in audit(app, language="en").findings
+                if item.rule is Security.AMBIGUOUS_ROUTE]
+
+    assert conflicts() == ["Earlier registered route: /records/{name}."] * 2
+    app.router.routes.pop(1)
+    assert conflicts() == ["Earlier registered route: /records/me."]
+
+
 def test_an_earlier_mount_cannot_take_a_registered_http_path():
     app = FastAPI()
     app.mount("/mounted", FastAPI())
