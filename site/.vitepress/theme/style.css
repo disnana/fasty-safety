@@ -27,8 +27,12 @@
   vertical-align: top;
 }
 @media (max-width: 639px) {
+  .vp-doc div[class*='language-'] {
+    margin-inline: 0;
+    border-radius: 12px;
+  }
   .vp-doc div[class*='language-'] pre { padding-top: 32px; }
-  .vp-doc div[class*='language-'] pre code { font-size: 13px; }
+  .vp-doc div[class*='language-'] pre code { padding-inline: 14px; font-size: 13px; }
 }
 .VPHome .VPHero .text { font-size: clamp(26px, 4vw, 42px); line-height: 1.35; text-wrap: balance; }
 .VPHome .VPHero .tagline { font-size: 18px; line-height: 1.7; }
