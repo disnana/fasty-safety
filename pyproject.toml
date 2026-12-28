@@ -13,7 +13,14 @@ dependencies = ["fastapi>=0.136.1,<0.137"]
 [project.optional-dependencies]
 niltest = ["niltest>=1.2.1,<1.3"]
 pytest = ["pytest>=8"]
-test = ["pytest>=8", "httpx>=0.28,<1", "mypy>=1.19,<2", "niltest>=1.2.1,<1.3"]
+test = [
+    "pytest>=8",
+    "httpx>=0.28,<1",  # TestClient on minimum supported Starlette.
+    "httpx2>=2.18.3,<3",  # TestClient on newer Starlette.
+    "mypy>=1.19,<2",
+    "niltest>=1.2.1,<1.3",
+    "uvicorn>=0.30,<1",  # Type-check and run the example app.
+]
 
 [project.scripts]
 fasty-safety = "fasty_safety.cli:main"
@@ -41,3 +48,6 @@ python_version = "3.11"
 strict = true
 files = ["src", "main.py", "docs/examples"]
 mypy_path = "src"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
