@@ -83,6 +83,7 @@ _JA = {
     "Failed": "不合格",
     "Not run": "未実行",
     "Design changes: {count}": "設計変更: {count} 件",
+    "Review access changes: {fields}": "認証・認可への影響を確認: {fields}",
     "added": "追加",
     "removed": "削除",
     "changed": "変更",

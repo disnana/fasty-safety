@@ -83,6 +83,12 @@ class TargetAudit:
                 text += f"\n  [{label}] {change['method']} {change['path']}"
                 if change["fields"]:
                     text += " — " + ", ".join(change["fields"])
+                if "access_changes" in change:
+                    text += "\n    " + translate(language, "Review access changes: {fields}",
+                                                 fields=", ".join(change["access_changes"]))
+                    auth = change["access_changes"].get("auth")
+                    if auth:
+                        text += f" ({auth['before']} → {auth['after']})"
         if self.behavior_required and self.niltest is None:
             text += "\n" + translate(language, "Behavior tests are required. Provide a NilTest runner.")
         if self.niltest is not None:

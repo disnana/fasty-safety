@@ -123,9 +123,11 @@ def test_reviewed_baseline_reports_changes_separately_from_test_results(tmp_path
     assert main([*args, "--niltest", f"{EXAMPLE}:run_authorization_cases", "--json"]) == 1
     report = json.loads(capsys.readouterr().out)
     assert report["structure_passed"] and report["behavior"] == "passed" and not report["passed"]
-    assert report["design_changes"] == [
-        {"method": "GET", "path": "/admin/report", "kind": "changed", "fields": ["checks"]},
-    ]
+    change, = report["design_changes"]
+    access = change.pop("access_changes")
+    assert change == {"method": "GET", "path": "/admin/report", "kind": "changed", "fields": ["checks"]}
+    assert access["checks"]["before"][-1]["required_permission"] == "report:export"
+    assert access["checks"]["after"][-1]["required_permission"] == "report:read"
     row["path"] = "/old"
     baseline.write_text(json.dumps(document), encoding="utf-8")
     assert main([*args, "--lang", "ja"]) == 1

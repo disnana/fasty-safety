@@ -2,10 +2,21 @@
 
 import json
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from ._design_document import EndpointDeclaration, endpoint_document
 from .design import Design, endpoint_specs
+
+
+_ACCESS_FIELDS = {
+    "auth", "auth_conflict", "dependencies", "checks", "authorization",
+    "unmapped_authorization", "required_authorization_cases",
+}
+
+
+class AccessChange(TypedDict):
+    before: object
+    after: object
 
 
 class DesignChange(TypedDict):
@@ -13,6 +24,7 @@ class DesignChange(TypedDict):
     path: str
     kind: Literal["added", "removed", "changed"]
     fields: list[str]
+    access_changes: NotRequired[dict[str, AccessChange]]
 
 
 def _load_baseline(path: Path) -> dict[tuple[str, str], dict[str, object]]:
@@ -46,11 +58,19 @@ def compare_design(design: Design, baseline: Path) -> list[DesignChange]:
         else:
             # JSON treats tuples as arrays. Preserve dependency order and distinguish bool from int.
             before = previous[key]
-            after = endpoint_document(current[key])
+            after = dict(endpoint_document(current[key]))
+            after.pop("suggested_cases", None)
             fields = sorted(
                 name for name, value in after.items()
-                if name != "suggested_cases" and json.dumps(before[name], sort_keys=True) != json.dumps(value, sort_keys=True)
+                if json.dumps(before[name], sort_keys=True) != json.dumps(value, sort_keys=True)
             )
             if fields:
-                changes.append({"method": method, "path": path, "kind": "changed", "fields": fields})
+                change: DesignChange = {"method": method, "path": path, "kind": "changed", "fields": fields}
+                access: dict[str, AccessChange] = {
+                    field: {"before": before[field], "after": after[field]}
+                    for field in fields if field in _ACCESS_FIELDS
+                }
+                if access:
+                    change["access_changes"] = access
+                changes.append(change)
     return changes
