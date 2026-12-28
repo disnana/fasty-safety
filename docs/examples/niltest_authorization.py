@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from niltest import RunResult, case, docs, run_tests, scenario
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from fasty_safety import GET, Auth, Endpoint, register
+from fasty_safety import GET, Auth, Endpoint, register, require_role
 from fasty_safety.niltest import (
     AuthorizationOutcome,
     assert_authorization_coverage,
@@ -24,15 +24,10 @@ def authenticate(
     return identities[credentials.credentials]
 
 
-def verify_admin(role: Annotated[str, Depends(authenticate)]) -> None:
-    if role != "admin":
-        raise HTTPException(403)
-
-
 class AdminReport(Endpoint, method=GET, path="/admin/report"):
     auth = Auth.REQUIRED
     dependencies = authenticate
-    checks = verify_admin
+    checks = require_role("admin", current_role=authenticate)
 
 
 @AdminReport.bind
@@ -66,5 +61,5 @@ def run_authorization_cases(application: FastAPI) -> RunResult:
 
 if __name__ == "__main__":
     result = run_authorization_cases(app)
-    assert_authorization_coverage(app, design=AdminReport, result=result)
+    assert_authorization_coverage(app, result=result)
     print(f"{result.passed} authorization cases passed")

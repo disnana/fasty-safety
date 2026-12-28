@@ -3,9 +3,10 @@ from contextlib import nullcontext, redirect_stdout
 import json
 from pathlib import Path
 import sys
-from . import export_design, inspect
-from ._audit_target import audit_target, load_app
+from . import inspect
+from ._audit_target import audit_target, load_app, load_config, load_design
 from ._i18n import Language
+from .export import _export_with_report
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -16,9 +17,15 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     inspect_parser = commands.add_parser("inspect", help="Print application metadata as JSON")
     inspect_parser.add_argument("app", help="FastAPI application as module:attribute")
-    export_parser = commands.add_parser("export", help="Generate a Python design draft")
+    export_parser = commands.add_parser("export", help="Export a Python draft or a declared design")
     export_parser.add_argument("app", help="FastAPI application as module:attribute")
+    export_parser.add_argument("--format", choices=["python", "md", "json"], default="python")
+    export_parser.add_argument("--design", help="Explicit design module or module:attribute for Markdown or JSON")
     export_parser.add_argument("--output", type=Path, help="New file path (default: standard output)")
+    export_parser.add_argument("--config", help="Audit configuration class as module:attribute")
+    export_parser.add_argument("--lang", choices=list(Language), help="Export language (default: configured or OS)")
+    export_parser.add_argument("--no-audit", action="store_true", help="Omit the application audit")
+    export_parser.add_argument("--check", action="store_true", help="Exit with status 1 if the audit has findings")
     audit_parser = commands.add_parser("audit", help="Check the application and optional design")
     audit_parser.add_argument("app", help="FastAPI application as module:attribute")
     audit_parser.add_argument("--design", help="Python design module or module:attribute")
@@ -26,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     audit_parser.add_argument("--lang", choices=list(Language), help="Audit language (default: configured or OS)")
     audit_parser.add_argument(
         "--niltest", metavar="MODULE:RUNNER",
-        help="Run NilTest authorization coverage with a runner that accepts the app (requires --design)",
+        help="Run a NilTest runner against an explicit or registered design",
     )
     audit_parser.add_argument("--json", action="store_true", help="Print the audit report as JSON")
     args = parser.parse_args(argv)
@@ -38,11 +45,19 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(data, indent=2))
             return 0
         if args.command == "export":
+            if args.no_audit and args.check:
+                export_parser.error("--check requires the application audit")
             with redirect_stdout(sys.stderr):
-                source = export_design(load_app(args.app), output=args.output)
+                source, export_report = _export_with_report(
+                    load_app(args.app), output=args.output, format=args.format,
+                    design=load_design(args.design) if args.design else None,
+                    config=load_config(args.config),
+                    language=Language(args.lang) if args.lang else None,
+                    include_audit=not args.no_audit,
+                )
             if args.output is None:
                 print(source, end="")
-            return 0
+            return 1 if args.check and export_report is not None and not export_report.passed else 0
         with redirect_stdout(sys.stderr) if args.json else nullcontext():
             report = audit_target(
                 args.app, design_target=args.design, config_target=args.config,

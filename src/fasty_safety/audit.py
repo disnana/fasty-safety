@@ -8,10 +8,12 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
 from ._i18n import Language, LanguageSetting, resolve_language, translate
+from ._registry import registered_design
+from .authorization import _owner_requirement, _role_requirement
 from .design import Auth, Config, Design, EndpointSpec, Ignore, Security, endpoint_specs
 from .inspection import (
     broad_cors, dependency_nodes, has_host_restriction, is_builtin_route,
-    path_parameters, request_models, route_pattern,
+    path_parameters, request_models, shadowing_route,
 )
 
 
@@ -142,7 +144,7 @@ def contract_mismatches(
 
 
 def _endpoint_findings(
-    route: APIRoute, spec: EndpointSpec, location: str, language: Language,
+    app: FastAPI, route: APIRoute, spec: EndpointSpec, location: str, language: Language,
 ) -> Iterable[Finding]:
     finding = partial(_finding, language)
     if spec.declaration.auth is Auth.UNDEFINED:
@@ -169,6 +171,24 @@ def _endpoint_findings(
         )
     nodes = tuple(dependency_nodes(route.dependant))
     for dependency in (*spec.dependencies, *spec.checks):
+        callback = dependency.dependency
+        role = _role_requirement(callback)
+        owner = _owner_requirement(callback)
+        policy_callbacks = [callback]
+        if role is not None:
+            policy_callbacks.append(role.current_role)
+        if owner is not None:
+            policy_callbacks.extend((owner.actor_id, owner.owner_id))
+        for policy_callback in policy_callbacks:
+            if policy_callback is not None and app.dependency_overrides.get(
+                policy_callback, policy_callback,
+            ) is not policy_callback:
+                name = getattr(policy_callback, "__qualname__", type(policy_callback).__name__)
+                yield finding(
+                    Security.AUTH_MISMATCH, "A declared dependency is overridden: {name}.", location,
+                    "FastAPI dependency_overrides replaces the declared callable.",
+                    "Remove the override when validating the declared policy.", name=name,
+                )
         scopes = getattr(dependency, "scopes", None) or ()
         if not any(
             node.call is dependency.dependency
@@ -207,11 +227,12 @@ def audit(
         raise TypeError("Expected a FastAPI application")
     resolved = resolve_language(config.language if language is None else language)
     finding = partial(_finding, resolved)
+    if design is None:
+        design = registered_design(app)
     specs = endpoint_specs(design) if design is not None else {}
     findings = list(_settings(app, resolved))
     matched = set()
-    patterns = set()
-    for route in app.routes:
+    for index, route in enumerate(app.routes):
         if is_builtin_route(route):
             continue
         if not isinstance(route, APIRoute):
@@ -224,17 +245,16 @@ def audit(
         for method in sorted(route.methods):
             key = method, route.path
             location = f"{method} {route.path}"
-            pattern = method, route_pattern(route)
-            if pattern in patterns:
+            earlier = shadowing_route(app.routes[:index], route, method)
+            if earlier is not None:
                 findings.append(finding(
-                    Security.AMBIGUOUS_ROUTE, "Multiple routes match the same method and pattern.",
-                    location, "An earlier registered HTTP API route has the same pattern.",
-                    "Remove the duplicate or use a distinct route.",
+                    Security.AMBIGUOUS_ROUTE, "An earlier route also handles requests for this route.",
+                    location, "Earlier registered route: {path}.",
+                    "Review route order or use distinct paths.", path=earlier.path,
                 ))
-            patterns.add(pattern)
             if key in specs:
                 matched.add(key)
-                findings.extend(_endpoint_findings(route, specs[key], location, resolved))
+                findings.extend(_endpoint_findings(app, route, specs[key], location, resolved))
             elif design is None:
                 findings.append(_undefined_auth(location, resolved))
             else:

@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
+from enum import StrEnum
 import json
 from types import ModuleType
 from typing import Annotated
@@ -13,7 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fasty_safety import (
     GET, POST, AuditError, Auth, Authorization, Config, Endpoint, Ignore, Mode, Security,
-    Language, SecurityWarning, audit, export_design, inspect, protect, register,
+    Language, SecurityWarning, audit, export_design, inspect, protect, register, require_owner, require_role,
 )
 from fasty_safety import _i18n
 from fasty_safety.cli import main
@@ -120,6 +121,7 @@ def test_register_preserves_dependencies_yield_cache_and_overrides():
             assert client.get("/profile", headers={"token": "test-token"}).json() == {"user": "signed-in"}
             app.dependency_overrides[authenticate] = lambda: "other"
             assert client.get("/profile").status_code == 403
+            assert any(item.rule is Security.AUTH_MISMATCH for item in audit(app).findings)
     assert events == ["enter", "exit", "enter", "exit"]
 
 
@@ -170,6 +172,111 @@ def test_bound_authorization_dependencies_inherit_without_loosening():
 
     with pytest.raises(ValueError, match="authorization binding"):
         register(app, Unbound)
+
+
+def test_standard_role_check_requires_the_declared_enum_member():
+    class Role(StrEnum):
+        ADMIN = "admin"
+
+    class OtherRole(StrEnum):
+        ADMIN = "admin"
+
+    def current_role() -> Role:
+        return Role.ADMIN
+
+    check = require_role(Role.ADMIN, current_role=current_role)
+    assert check(Role.ADMIN) is None
+    for actual in (None, "admin", OtherRole.ADMIN):
+        with pytest.raises(HTTPException) as error:
+            check(actual)
+        assert error.value.status_code == 403
+    with pytest.raises(ValueError, match="nonempty"):
+        require_role(" ", current_role=current_role)
+
+    def authenticate() -> None:
+        pass
+
+    class Report(Endpoint, method=GET, path="/reports"):
+        auth = Auth.REQUIRED
+        dependencies = authenticate
+        checks = check
+        handler = staticmethod(lambda: {})
+
+    app = quiet_app()
+    register(app, Report)
+    assert audit(app).passed
+    document = json.loads(export_design(app, format="json"))
+    role_check, = document["endpoints"][0]["checks"]
+    assert role_check["required_role"].endswith(".Role.ADMIN")
+    assert role_check["role_source"].endswith(".current_role")
+
+    app.dependency_overrides[current_role] = lambda: None
+    findings = audit(app, language="en").findings
+    assert [finding.rule for finding in findings] == [Security.AUTH_MISMATCH]
+    assert "current_role" in findings[0].message
+
+
+def test_standard_owner_check_fails_closed_and_audits_identity_sources():
+    def actor_id() -> int:
+        return 42
+
+    async def owner_id() -> int:
+        return 42
+
+    check = require_owner(actor_id=actor_id, owner_id=owner_id)
+    assert check(42, 42) is None
+    assert check("account", "account") is None
+    for actor, owner in ((None, None), (True, 1), (42, "42"), (41, 42), ("", "")):
+        with pytest.raises(HTTPException) as error:
+            check(actor, owner)
+        assert error.value.status_code == 403
+    with pytest.raises(ValueError, match="separate dependencies"):
+        require_owner(actor_id=actor_id, owner_id=actor_id)
+
+    class Report(Endpoint, method=GET, path="/owned"):
+        auth = Auth.REQUIRED
+        dependencies = actor_id
+        checks = check
+        handler = staticmethod(lambda: {})
+
+    app = quiet_app()
+    register(app, Report)
+    assert audit(app).passed
+    assert TestClient(app).get("/owned").status_code == 200
+    document = json.loads(export_design(app, format="json"))
+    owner_check, = document["endpoints"][0]["checks"]
+    assert owner_check["actor_id_source"].endswith(".actor_id")
+    assert owner_check["owner_id_source"].endswith(".owner_id")
+
+    app.dependency_overrides[owner_id] = lambda: None
+    findings = audit(app, language="en").findings
+    assert [finding.rule for finding in findings] == [Security.AUTH_MISMATCH]
+    assert "owner_id" in findings[0].message
+
+
+def test_missing_actor_and_owner_dependencies_reject_the_http_request():
+    def authenticate() -> None:
+        pass
+
+    def actor_id() -> None:
+        return None
+
+    def owner_id() -> None:
+        return None
+
+    class Resource(Endpoint, method=GET, path="/owned"):
+        auth = Auth.REQUIRED
+        dependencies = authenticate
+        checks = require_owner(actor_id=actor_id, owner_id=owner_id)
+
+    @Resource.bind
+    def read_resource() -> None:
+        pytest.fail("The handler ran without verified ownership")
+
+    app = quiet_app()
+    register(app, Resource)
+    with TestClient(app) as client:
+        assert client.get("/owned").status_code == 403
 
 
 def test_route_keywords_and_class_attributes_have_the_same_contract():
@@ -267,10 +374,37 @@ def test_registration_is_atomic_and_invalidates_cached_openapi():
         register(app, [First, Second])
     assert app.openapi() is original
     assert not any(route.path == "/first" for route in app.routes)
+    assert all(finding.rule is not Security.MISSING_ROUTE for finding in audit(app).findings)
     register(app, First)
     assert "/first" in app.openapi()["paths"]
     with pytest.raises(ValueError, match="conflicts"):
         register(app, First)
+
+
+def test_audit_reuses_registered_designs_and_checks_routes_added_separately():
+    class First(Endpoint, method=GET, path="/first"):
+        auth = Auth.PUBLIC
+
+    class Second(Endpoint, method=GET, path="/second"):
+        auth = Auth.PUBLIC
+
+    app = quiet_app()
+    other = quiet_app()
+    First.bind(lambda: {})
+    Second.bind(lambda: {})
+    register(app, First)
+    register(app, (endpoint for endpoint in [Second]))
+    register(other, Second)
+    assert audit(app).passed
+    assert audit(other).passed
+
+    app.get("/plain")(lambda: {})
+    assert [(item.rule, item.location) for item in audit(app).findings] == [
+        (Security.UNDESIGNED_ROUTE, "GET /plain"),
+    ]
+    assert {item.location for item in audit(app, design=First).findings} == {
+        "GET /plain", "GET /second",
+    }
 
 
 def test_register_refuses_undefined_auth_and_inherited_auth_downgrade():
@@ -387,7 +521,7 @@ def test_export_produces_importable_draft_and_never_overwrites(tmp_path):
     app.get("/a/b")(lambda: {})
     app.mount("/mounted", FastAPI())
     output = tmp_path / "generated.py"
-    source = export_design(app, output=output)
+    source = export_design(app, output=output, language="en")
     assert source == output.read_text(encoding="utf-8")
     assert "Observed dependency graph" in source and ".check" in source
     assert "Observed request models" in source and "Observed response model" in source
@@ -408,6 +542,48 @@ def test_export_produces_importable_draft_and_never_overwrites(tmp_path):
     assert output.read_text(encoding="utf-8") == source
 
 
+def test_export_documents_registered_policy_and_required_cases(tmp_path):
+    def authenticate():
+        pass
+
+    def require_admin():
+        pass
+
+    class Admin(Endpoint):
+        auth = Auth.REQUIRED
+        dependencies = authenticate
+        roles = "admin"
+        authorization = Authorization(roles=require_admin)
+
+    class Report(Admin, method=GET, path="/reports"):
+        purpose = "管理レポート | 社内\n向け"
+        authorization_cases = ("他の組織のレポートは拒否する",)
+        handler = staticmethod(lambda: {})
+
+    app = quiet_app()
+    register(app, Report)
+    data = json.loads(export_design(app, format="json"))
+    assert data["schema_version"] == 1 and data["source"] == "registered"
+    route, = data["endpoints"]
+    assert route["auth"] == "required"
+    assert route["auth_declared_by"].endswith(".Admin")
+    assert route["authorization"][0]["allowed"] == ["admin"]
+    assert route["authorization"][0]["dependency"]["callable"].endswith(".require_admin")
+    assert set(route["required_authorization_cases"]) == {
+        "GET /reports [allowed]", "GET /reports [anonymous]", "GET /reports [forbidden]",
+        "他の組織のレポートは拒否する",
+    }
+
+    output = tmp_path / "design.md"
+    markdown = export_design(app, format="md", output=output, language="en")
+    assert "管理レポート &#124; 社内<br>向け" in markdown
+    assert "- [ ] Verify <code>GET /reports [forbidden]</code>" in markdown
+    assert "[x]" not in markdown
+    with pytest.raises(FileExistsError):
+        export_design(app, format="json", output=output)
+    assert output.read_text(encoding="utf-8") == markdown
+
+
 def test_cli_loads_local_module_and_uses_documented_exit_codes(tmp_path, monkeypatch, capsys):
     (tmp_path / "service.py").write_text(
         "from fastapi import FastAPI\napp = FastAPI()\n", encoding="utf-8",
@@ -426,3 +602,36 @@ def test_cli_loads_local_module_and_uses_documented_exit_codes(tmp_path, monkeyp
     with pytest.raises(SystemExit) as error:
         main(["audit", "service:missing"])
     assert error.value.code == 2
+
+
+def test_cli_exports_an_explicit_design_without_assuming_authentication(tmp_path, monkeypatch, capsys):
+    (tmp_path / "export_service.py").write_text(
+        "from fastapi import FastAPI\n"
+        "from fasty_safety import GET, Endpoint\n"
+        "app = FastAPI()\n"
+        "class Draft(Endpoint, method=GET, path='/planned'):\n"
+        "    pass\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    args = ["export", "export_service:app", "--format", "json"]
+    with pytest.raises(SystemExit) as missing:
+        main(args)
+    assert missing.value.code == 2
+    capsys.readouterr()
+    assert main([*args, "--design", "export_service"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["source"] == "explicit"
+    assert data["endpoints"][0]["auth"] == "undefined"
+    assert main(["export", "export_service:app", "--format", "md", "--design", "export_service", "--lang", "en"]) == 0
+    assert "- [ ] Decide whether authentication is required." in capsys.readouterr().out
+    assert main([*args, "--design", "export_service", "--check", "--lang", "ja"]) == 1
+    report = json.loads(capsys.readouterr().out)["audit"]
+    assert not report["passed"]
+    assert any(finding["message"] == "設計で宣言したルートが登録されていません。" for finding in report["findings"])
+    assert main([*args, "--design", "export_service", "--no-audit"]) == 0
+    assert "audit" not in json.loads(capsys.readouterr().out)
+    assert main(["export", "export_service:app", "--lang", "ja"]) == 0
+    generated = capsys.readouterr().out
+    assert "# アプリの構造監査" in generated
+    compile(generated, "draft.py", "exec")

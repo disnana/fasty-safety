@@ -1,4 +1,5 @@
 from .audit import AuditData, AuditError, AuditReport, Finding, FindingData, SecurityWarning, audit
+from .authorization import require_owner, require_role
 from .design import (
     DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, TRACE,
     Auth, Authorization, Config, Dependency, Design, Endpoint, HTTPMethod, Ignore, Mode, ResponseModel,
@@ -14,6 +15,6 @@ __all__ = [
     "Dependency", "DependencyData", "DependencyInfo", "Design", "Endpoint",
     "Finding", "FindingData", "HTTPMethod", "Ignore", "Language", "LanguageSetting", "Mode", "ResponseModel",
     "RouteData", "RouteInfo", "RouteMethod", "Security", "SecurityWarning", "audit", "inspect", "protect",
-    "export_design", "register",
+    "export_design", "register", "require_owner", "require_role",
 ]
 from ._i18n import Language, LanguageSetting

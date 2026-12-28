@@ -47,6 +47,12 @@ class Auth(StrEnum):
     REQUIRED = "required"
 
 
+class AuthorizationOutcome(StrEnum):
+    ANONYMOUS = "anonymous"
+    ALLOWED = "allowed"
+    FORBIDDEN = "forbidden"
+
+
 class Mode(StrEnum):
     WARN = "warn"
     STRICT = "strict"
@@ -111,6 +117,7 @@ class Endpoint:
     plans: ClassVar[PolicyValue | Sequence[PolicyValue]] = ()
     permissions: ClassVar[PolicyValue | Sequence[PolicyValue]] = ()
     authorization: ClassVar[Authorization | None] = None
+    authorization_cases: ClassVar[Sequence[str]] = ()
     request: ClassVar[type[BaseModel] | None] = None
     response: ClassVar[ResponseModel | None] = None
     status_code: ClassVar[int | None] = None
@@ -165,11 +172,24 @@ class EndpointSpec:
     dependencies: tuple[Depends, ...]
     checks: tuple[Depends, ...]
     unmapped: tuple[str, ...]
+    authorization_cases: tuple[str, ...]
     auth_conflict: bool
 
     @property
     def key(self) -> tuple[str, str]:
         return self.method, self.path
+
+    def authorization_case_name(self, outcome: AuthorizationOutcome) -> str:
+        return f"{self.method} {self.path} [{outcome}]"
+
+    def required_authorization_cases(self) -> tuple[str, ...]:
+        cases = dict.fromkeys(self.authorization_cases)
+        if self.declaration.auth is Auth.REQUIRED:
+            cases[self.authorization_case_name(AuthorizationOutcome.ANONYMOUS)] = None
+            cases[self.authorization_case_name(AuthorizationOutcome.ALLOWED)] = None
+            if self.checks or self.unmapped:
+                cases[self.authorization_case_name(AuthorizationOutcome.FORBIDDEN)] = None
+        return tuple(cases)
 
 
 def endpoint_specs(design: Design) -> dict[tuple[str, str], EndpointSpec]:
@@ -204,10 +224,11 @@ def endpoint_specs(design: Design) -> dict[tuple[str, str], EndpointSpec]:
         bases = [base for base in reversed(declaration.__mro__) if issubclass(base, Endpoint)]
         dependencies = _dependencies(bases, "dependencies")
         checks, unmapped = _authorization(bases)
+        cases = _authorization_cases(bases)
         conflict = declaration.auth is not Auth.REQUIRED and any(
             base.__dict__.get("auth") is Auth.REQUIRED for base in bases
         )
-        spec = EndpointSpec(declaration, method, path, dependencies, checks, unmapped, conflict)
+        spec = EndpointSpec(declaration, method, path, dependencies, checks, unmapped, cases, conflict)
         if spec.key in specs:
             raise ValueError(f"Duplicate endpoint design: {method} {path}")
         specs[spec.key] = spec
@@ -255,3 +276,16 @@ def _authorization(bases: list[type]) -> tuple[tuple[Depends, ...], tuple[str, .
                 if dependency not in checks:
                     checks.append(dependency)
     return tuple(checks), tuple(unmapped)
+
+
+def _authorization_cases(bases: list[type]) -> tuple[str, ...]:
+    cases: dict[str, None] = {}
+    for base in bases:
+        declared = base.__dict__.get("authorization_cases", ())
+        if not isinstance(declared, Sequence) or isinstance(declared, str):
+            raise TypeError(f"{base.__name__}.authorization_cases must be a sequence of case names")
+        for name in declared:
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError(f"{base.__name__}.authorization_cases requires nonempty case names")
+            cases[name] = None
+    return tuple(cases)

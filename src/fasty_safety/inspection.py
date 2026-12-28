@@ -12,7 +12,7 @@ from fastapi.routing import APIRoute
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.routing import BaseRoute
+from starlette.routing import BaseRoute, Mount, Route
 
 
 class DependencyData(TypedDict):
@@ -113,9 +113,46 @@ def path_parameters(route: APIRoute) -> tuple[str, ...]:
     return tuple(dict.fromkeys(field.alias for field in route._flat_dependant.path_params))
 
 
-def route_pattern(route: BaseRoute) -> str | None:
-    regex = getattr(route, "path_regex", None)
-    return re.sub(r"\(\?P<[^>]+>", "(?:", regex.pattern) if regex is not None else None
+_PARAMETER_NAME = re.compile(r"\{([a-zA-Z_][a-zA-Z_0-9]*)\}")
+_CONVERTER_EXAMPLES = ("1", "1.5", "00000000-0000-0000-0000-000000000000", "example")
+
+
+def _example_path(route: Route | Mount) -> str | None:
+    values = {}
+    for name, converter in route.param_convertors.items():
+        example = next((value for value in _CONVERTER_EXAMPLES if re.fullmatch(converter.regex, value)), None)
+        if example is None:
+            return None
+        values[name] = example
+    return _PARAMETER_NAME.sub(lambda match: values[match[1]], route.path_format)
+
+
+def shadowing_route(earlier_routes: Sequence[BaseRoute], route: APIRoute, method: str) -> Route | Mount | None:
+    """Find an earlier route with a matching pattern or a shared concrete path."""
+    candidate = _example_path(route)
+    pattern = re.sub(r"\(\?P<[^>]+>", "(?:", route.path_regex.pattern)
+    for earlier in earlier_routes:
+        if not isinstance(earlier, (Route, Mount)):
+            continue
+        if isinstance(earlier, Route):
+            if earlier.methods is not None and method not in earlier.methods:
+                continue
+            # Starlette uses a literal route before a general route for explicit exceptions.
+            if not earlier.param_convertors:
+                if not route.param_convertors and earlier.path == route.path:
+                    return earlier
+                continue
+        earlier_pattern = re.sub(r"\(\?P<[^>]+>", "(?:", earlier.path_regex.pattern)
+        if pattern == earlier_pattern:
+            return earlier
+        if (candidate is not None and route.path_regex.fullmatch(candidate)
+                and earlier.path_regex.fullmatch(candidate)):
+            return earlier
+        earlier_example = _example_path(earlier)
+        if (earlier_example is not None and earlier.path_regex.fullmatch(earlier_example)
+                and route.path_regex.fullmatch(earlier_example)):
+            return earlier
+    return None
 
 
 def is_builtin_route(route: BaseRoute) -> bool:

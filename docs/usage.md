@@ -1,5 +1,7 @@
 # 利用ガイド
 
+[English](en/usage.md)
+
 FastAPI アプリのルートと依存関係を調べ、Python で宣言した設計と照合するライブラリです。
 
 ## インストール
@@ -16,11 +18,10 @@ python -m mypy
 
 ```sh
 fasty-safety inspect main:app
-fasty-safety audit main:app --design main
-fasty-safety audit main:app --design main --json
+fasty-safety audit main:app
 ```
 
-pytest のオプションで構造監査だけを追加する場合は、`python -m pytest --fasty-safety-app main:app --fasty-safety-design main` を使います。
+pytest のオプションで構造監査を追加する場合は、`python -m pytest --fasty-safety-app main:app` を使います。同梱アプリは `register()` で登録した設計を監査にも使います。
 
 ## 監査メッセージの言語
 
@@ -53,15 +54,26 @@ Python からは `export_design(app, output="design.py")` を使えます。出�
 
 下書きにはルート、明示されたステータスコード、非推奨設定が入ります。観測した依存関係と入出力モデルの名前はコメントに残ります。アプリのインポートが不要な Python ファイルとして生成され、各ルートの認証は `Auth.UNDEFINED` から始まります。目的や認可条件はレビューで補います。
 
+### 現在の設計を書き出す
+
+```sh
+fasty-safety export main:app --format md --output design.md
+fasty-safety export main:app --format json --output design.json
+```
+
+Markdown はルート一覧と詳細を表示し、認証の未定義、未対応の認可条件、NilTest の必須ケースをレビュー用のチェックボックスにします。JSON は同じ設計情報を構造化し、`schema_version` を付けます。どちらも `register()` で登録した設計を使い、別の設計を指定する場合は `--design design` を追加します。Python API では `export_design(app, format="md")` のように指定します。
+
+チェックボックスはレビュー時に使う項目です。実行済みの認可テストを確認するには [NilTest による認可テスト](authorization-testing.md) を使ってください。
+
+出力の言語は既定で OS に従います。`--lang ja` または `--lang en` で上書きできます。出力には構造監査結果も入り、`--check` を付けると指摘がある場合は書き出したうえで終了コード `1` を返します。監査なしの書き出しには `--no-audit` を指定します。認可の実リクエストテストは `audit --niltest` から実行します。
+
 `design.py` にアプリをインポートせずに宣言を置けます。
 
 ```python
 from fasty_safety import GET, Auth, Endpoint
 
 
-class Health(Endpoint):
-    method = GET
-    path = "/health"
+class Health(Endpoint, method=GET, path="/health"):
     auth = Auth.PUBLIC
 ```
 
@@ -107,7 +119,9 @@ report = audit(app, design=design)
 assert report.passed, report.summary()
 ```
 
-照合は登録済みの HTTP メソッドとパスを基準に、未設計・未実装ルート、依存関数、入出力モデル、ステータス、非推奨設定、未束縛のパスパラメーターを確認します。`request` は FastAPI が認識する単一の Pydantic ボディモデルを指定します。パスパラメーターはハンドラーまたはその依存関数で受け取ります。マウント配下、WebSocket、Starlette 独自ルートの監査は個別に行ってください。動的ルートのパターン重複の判定は限定的です。
+照合は登録済みの HTTP メソッドとパスを基準に、未設計・未実装ルート、依存関数、入出力モデル、ステータス、非推奨設定、未束縛のパスパラメーターを確認します。宣言した依存関数が `dependency_overrides` で差し替えられている場合も指摘します。`request` は FastAPI が認識する単一の Pydantic ボディモデルを指定します。パスパラメーターはハンドラーまたはその依存関数で受け取ります。
+
+先行ルートと同じパターンや、双方に一致する具体的なパスを確認できた場合は、監査で `INS002` が出ます。`register()` は検出した衝突を登録前に拒否します。動的ルート全体の網羅的な交差判定には対応していません。`/users/me` のような固定ルートを先に置き、後から `/users/{name}` を登録する構成は使えます。マウント配下、WebSocket、Starlette 独自ルートの監査は個別に行ってください。
 
 `report.passed` は抑制されていない指摘が 0 件であることを示します。認証・認可の実際の挙動はリクエストテストで確認してください。
 
@@ -129,9 +143,7 @@ from fastapi import FastAPI
 from fasty_safety import GET, Auth, Endpoint, register
 
 
-class Health(Endpoint):
-    method = GET
-    path = "/health"
+class Health(Endpoint, method=GET, path="/health"):
     auth = Auth.PUBLIC
 
 
@@ -144,11 +156,47 @@ app = FastAPI()
 register(app, Health)
 ```
 
+`audit(app)` と `protect(app)` は、`register()` でそのアプリに登録した設計を使います。複数回に分けて登録したルートも照合されます。同じアプリに FastAPI のデコレーターでルートを追加した場合、監査は対応する設計がないことを指摘します。既存アプリに別の設計を合わせる場合は、`design=` や CLI の `--design` で明示できます。
+
 `register()` は設計モジュール、単一の `Endpoint` クラス、またはクラスのイテラブルを受け付けます。ルートとなるクラスには `method` と `path` をクラス宣言のキーワード引数かクラス属性で指定します。認証を必須にする場合は `Auth.REQUIRED` と認証用の `dependencies` を指定し、所有権などの判定を `checks` に追加します。依存関数とチェックは拒否時に `HTTPException` などを送出してください。ハンドラーで依存関数の戻り値が必要な場合は、引数に FastAPI の `Depends` を指定します。 [FastAPI の依存関係ガイド](https://fastapi.tiangolo.com/tutorial/dependencies/)
 
 依存関数とチェックは基底クラスから合成されます。継承した `Auth.REQUIRED` の緩和、認証要件の未定義、認証依存の欠落、未バインドのハンドラーは登録エラーになります。
 
 ### ロール・プラン・権限と判定関数
+
+単一ロールの判定には標準の `require_role()` を使えます。既存の `checks` に宣言し、アプリが認証済みの利用者からロールを取得する依存関数を渡します。
+
+```python
+from fasty_safety import GET, Auth, Endpoint, require_role
+from security import Role, authenticate, current_role
+
+
+class AdminReport(Endpoint, method=GET, path="/admin/report"):
+    auth = Auth.REQUIRED
+    dependencies = authenticate
+    checks = require_role(Role.ADMIN, current_role=current_role)
+```
+
+`current_role` はサーバーが管理するロールを返す FastAPI の依存関数です。認証依存が未認証のリクエストを拒否し、ロールガードはロールが一致しなければ `403` を返します。Enum を使う場合は同じ Enum のメンバーを返します。文字列にも対応します。設計の Markdown と JSON には必要なロールと取得元が出力されます。[実行できる例](examples/niltest_authorization.py)
+
+### 所有権を確認する
+
+`require_owner()` も既存の `checks` に指定します。認証済みの利用者 ID と、対象リソースの所有者 ID を、それぞれ FastAPI の依存関数から受け取ります。
+
+```python
+from fasty_safety import PUT, require_owner
+from security import AuthenticatedEndpoint, current_user_id, post_owner_id
+
+
+class UpdatePost(AuthenticatedEndpoint, method=PUT, path="/posts/{post_id}"):
+    checks = require_owner(actor_id=current_user_id, owner_id=post_owner_id)
+```
+
+`current_user_id` は検証済みの資格情報に基づく値を返します。**`post_owner_id` はサーバー側で投稿を取得し、保存されている所有者 ID を返してください。** リクエストの `author_id` はクライアントが指定する値なので、所有者を示す根拠に使えません。2つの ID は同じ型の整数または空でない文字列を使います。欠けているか一致しなければ `403` です。既存 API の拒否応答を揃える必要がある場合は、`on_denied` に `HTTPException` を返す関数を渡せます。
+
+`require_owner()` が確認するのはリクエスト時点での ID の一致です。確認後に所有者が変わる場合に備え、アプリの更新・削除クエリにも所有者 ID を条件として含めます。試験アプリの `/refresh` では、アプリ側の更新クエリがセッション ID・アカウント ID・旧資格情報を照合します。[試験アプリでの検証](validation.md)
+
+### 独自の判定関数を対応付ける
 
 各宣言を `Authorization` で同じクラスにある判定関数と対応付けます。以下の `require_admin` と `verify_session` はサービス側の依存関数です。
 

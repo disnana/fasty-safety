@@ -1,11 +1,12 @@
 from dataclasses import dataclass
 from importlib import import_module
 from types import ModuleType
-from typing import TypedDict, cast
+from typing import Literal, NotRequired, TypedDict, cast
 
 from fastapi import FastAPI
 
 from ._i18n import Language, LanguageSetting, translate
+from ._registry import registered_design
 from .audit import AuditData, AuditReport, audit
 from .design import Config, Design
 
@@ -34,8 +35,10 @@ class NilTestAudit:
         }
 
 
-class TargetAuditData(AuditData, total=False):
-    niltest: NilTestAuditData
+class TargetAuditData(AuditData):
+    structure_passed: bool
+    behavior: Literal["not_run", "passed", "failed"]
+    niltest: NotRequired[NilTestAuditData]
 
 
 @dataclass(frozen=True)
@@ -47,8 +50,22 @@ class TargetAudit:
     def passed(self) -> bool:
         return self.structure.passed and (self.niltest is None or self.niltest.passed)
 
+    @property
+    def behavior(self) -> Literal["not_run", "passed", "failed"]:
+        if self.niltest is None:
+            return "not_run"
+        return "passed" if self.niltest.passed else "failed"
+
     def summary(self) -> str:
-        text = self.structure.summary()
+        language = self.structure.language
+        states = {"not_run": "Not run", "passed": "Passed", "failed": "Failed"}
+        structure = translate(language, "Passed" if self.structure.passed else "Failed")
+        behavior = translate(language, states[self.behavior])
+        text = (
+            translate(language, "Structural audit: {status}", status=structure)
+            + "\n" + translate(language, "Behavior tests: {status}", status=behavior)
+            + "\n\n" + self.structure.summary()
+        )
         if self.niltest is not None:
             text += "\n" + translate(
                 self.structure.language, "NilTest: {passed} passed, {failed} failed.",
@@ -59,7 +76,12 @@ class TargetAudit:
         return text
 
     def to_dict(self) -> TargetAuditData:
-        data: TargetAuditData = {"passed": self.passed, "findings": self.structure.to_dict()["findings"]}
+        data: TargetAuditData = {
+            "passed": self.passed,
+            "structure_passed": self.structure.passed,
+            "behavior": self.behavior,
+            "findings": self.structure.to_dict()["findings"],
+        }
         if self.niltest is not None:
             data["niltest"] = self.niltest.to_dict()
         return data
@@ -83,26 +105,39 @@ def load_app(target: str) -> FastAPI:
     return app
 
 
+def load_design(target: str) -> Design:
+    design = _load(target)
+    if design is None:
+        raise TypeError("The design target must provide Endpoint declarations")
+    return cast(Design, design)
+
+
+def load_config(target: str | None) -> type[Config]:
+    config = _load(target, require_attr=True) if target is not None else Config
+    if not isinstance(config, type) or not issubclass(config, Config):
+        raise TypeError("The config target must be a Config subclass")
+    return config
+
+
 def audit_target(
     app_target: str, *, design_target: str | None = None,
     config_target: str | None = None, niltest_target: str | None = None,
     language: LanguageSetting | None = None,
 ) -> TargetAudit:
-    if niltest_target is not None and design_target is None:
-        raise ValueError("NilTest requires a design target")
     app = load_app(app_target)
-    design = cast(Design, _load(design_target)) if design_target else None
+    design: Design | None = registered_design(app)
+    if design_target is not None:
+        design = load_design(design_target)
+    if niltest_target is not None and design is None:
+        raise ValueError("NilTest requires an explicit design or a design recorded by register()")
     if design is not None and niltest_target is not None and not isinstance(design, (type, ModuleType)):
         design = tuple(design)
-    config = _load(config_target, require_attr=True) if config_target else Config
-    if not isinstance(config, type) or not issubclass(config, Config):
-        raise TypeError("The config target must be a Config subclass")
+    config = load_config(config_target)
 
     structure = audit(app, design=design, config=config, language=language)
     if niltest_target is None:
         return TargetAudit(structure)
-    if design is None:
-        raise TypeError("The design target must provide Endpoint declarations")
+    assert design is not None
     return TargetAudit(structure, _run_niltest(app, design, niltest_target, structure.language))
 
 

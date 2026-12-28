@@ -14,7 +14,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption("--fasty-safety-lang", choices=list(Language), help="Audit language (default: configured or OS)")
     group.addoption(
         "--fasty-safety-niltest",
-        help="NilTest runner as module:attribute (requires --fasty-safety-design)",
+        help="NilTest runner as module:attribute for an explicit or registered design",
     )
 
 
@@ -23,8 +23,6 @@ def pytest_configure(config: pytest.Config) -> None:
         config.getoption(f"fasty_safety_{option}") for option in ("design", "config", "niltest", "lang")
     ):
         raise pytest.UsageError("Fasty Safety options require --fasty-safety-app")
-    if config.getoption("fasty_safety_niltest") and not config.getoption("fasty_safety_design"):
-        raise pytest.UsageError("--fasty-safety-niltest requires --fasty-safety-design")
 
 
 class _AuditItem(pytest.Item):
@@ -38,6 +36,7 @@ class _AuditItem(pytest.Item):
         )
         if not report.passed:
             pytest.fail(report.summary(), pytrace=False)
+        print(report.summary())
 
 
 @pytest.hookimpl(tryfirst=True)

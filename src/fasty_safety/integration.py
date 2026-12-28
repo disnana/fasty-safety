@@ -9,9 +9,10 @@ from fastapi.datastructures import Default
 from fastapi.routing import APIRoute
 from starlette.types import Lifespan
 
+from ._registry import remember_design
 from .audit import AuditError, audit, contract_mismatches, warn
 from .design import Auth, Config, Design, Mode, endpoint_specs
-from .inspection import route_pattern
+from .inspection import shadowing_route
 
 
 def register(app: FastAPI, design: Design) -> None:
@@ -20,7 +21,8 @@ def register(app: FastAPI, design: Design) -> None:
         raise TypeError("Expected a FastAPI application")
     staged = copy(app.router)
     staged.routes = []
-    for spec in endpoint_specs(design).values():
+    specs = endpoint_specs(design)
+    for spec in specs.values():
         endpoint = spec.declaration
         location = f"{spec.method} {spec.path}"
         if spec.auth_conflict or endpoint.auth is Auth.UNDEFINED:
@@ -51,14 +53,9 @@ def register(app: FastAPI, design: Design) -> None:
         route = staged.routes[-1]
         if not isinstance(route, APIRoute):
             raise TypeError(f"{location}: the router must create an APIRoute")
-        for earlier in earlier_routes:
-            methods = getattr(earlier, "methods", None)
-            regex = getattr(earlier, "path_regex", None)
-            if regex is None or (methods is not None and spec.method not in methods):
-                continue
-            if route_pattern(earlier) == route_pattern(route) or regex.fullmatch(route.path):
-                previous_path = getattr(earlier, "path", "")
-                raise ValueError(f"{location}: conflicts with earlier route {previous_path}")
+        earlier = shadowing_route(earlier_routes, route, spec.method)
+        if earlier is not None:
+            raise ValueError(f"{location}: conflicts with earlier route {earlier.path}")
         mismatches = tuple(contract_mismatches(route, spec))
         if mismatches:
             raise ValueError(f"{location}: {' '.join(mismatches)}")
@@ -66,6 +63,7 @@ def register(app: FastAPI, design: Design) -> None:
     if staged.routes:
         app.router.routes.extend(staged.routes)
         app.openapi_schema = None
+        remember_design(app, (spec.declaration for spec in specs.values()))
 
 
 def protect(

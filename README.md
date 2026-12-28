@@ -1,9 +1,9 @@
 # fasty-safety
 
-FastAPI のルートと依存関係を可視化し、認証要件や入出力の設計を Python で宣言・照合するライブラリです。
+FastAPI のルートが設計どおりに認証・認可されるかを確認します。既存ルートの検査から始め、Python で書いた設計をルート登録、起動時監査、CI の認可テストまで使い回せます。
 
-- [導入を推奨する場面と監査ポリシー](docs/overview.md)
-- [インストール・CLI・Python API・IDE の利用ガイド](docs/usage.md)
-- [型付きの FastAPI サンプル](docs/examples/typed_service.py)
-- [NilTest による認可テスト](docs/authorization-testing.md)
-- [設計とロードマップ](docs/design.md)
+[日本語のドキュメント](docs/index.md) · [English documentation](docs/en/index.md)
+
+Audit existing FastAPI routes, declare the intended access policy in Python, and verify required authorization cases in CI.
+
+[設計とロードマップ](docs/design.md)

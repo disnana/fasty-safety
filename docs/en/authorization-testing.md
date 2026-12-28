@@ -1,0 +1,37 @@
+# Authorization tests
+
+[日本語](../authorization-testing.md)
+
+Use NilTest to verify real HTTP requests and fail CI when a required authorization case is missing or fails.
+
+```sh
+python -m pip install -e ".[test]"
+```
+
+Set `NILTEST_MODE=test` in the shell. In Bash, use `export NILTEST_MODE=test`. In PowerShell, use `$env:NILTEST_MODE = "test"`.
+
+## Run in the console or with pytest
+
+The [runnable example](../examples/niltest_authorization.py) sends requests to the same protected route as an anonymous user, a regular user, and an administrator. The runner accepts a FastAPI app and returns a `niltest.RunResult`.
+
+```sh
+fasty-safety audit docs.examples.niltest_authorization:app --niltest docs.examples.niltest_authorization:run_authorization_cases --json
+python -m pytest --fasty-safety-app docs.examples.niltest_authorization:app --fasty-safety-niltest docs.examples.niltest_authorization:run_authorization_cases
+```
+
+Both commands use the design recorded by `register()`. An explicit design can be supplied through `--design` or `--fasty-safety-design`. The report shows structural auditing and behavior tests on separate lines. JSON uses `structure_passed` for the audit result and `behavior` for `passed`, `failed`, or `not_run`. The `niltest` section gives case counts and missing case details. The pytest plugin adds one audit item to the suite. Use `-rP` to display the report when that item passes.
+
+## Declare the cases that CI must see
+
+Every protected route needs anonymous and allowed cases. A route with authorization checks also needs a forbidden case. Add application-specific case names directly to the endpoint.
+
+```python
+class Logout(SessionEndpoint, method=POST, path="/logout"):
+    authorization_cases = ("logout revokes both access and refresh",)
+```
+
+Use this name in the corresponding NilTest case. Required names also apply to subclasses. `assert_authorization_coverage(app, result=result)` can run the same coverage check directly in an existing Python test.
+
+The coverage check requires each declared case to run exactly once and the NilTest run to succeed. The cases should send real requests and verify relevant responses or state changes. For example, a denied refresh should leave the valid account's credential usable. The percentage measures the declared cases and their expectations.
+
+[See the trial application checks](validation.md)

@@ -1,12 +1,19 @@
 from collections.abc import Iterable
+from functools import partial
+import json
 from os import PathLike
 from pathlib import Path
 import re
+from typing import Literal
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-from .design import _METHODS
+from ._design_document import DesignDocument, endpoint_document, render_markdown
+from ._i18n import Language, LanguageSetting, resolve_language, translate
+from ._registry import registered_design
+from .audit import AuditReport, audit
+from .design import Config, Design, _METHODS, endpoint_specs
 from .inspection import DependencyInfo, inspect
 
 
@@ -22,12 +29,12 @@ def _dependency_notes(
         yield from _dependency_notes(dependency.dependencies, depth=depth + 1)
 
 
-def export_design(app: FastAPI, *, output: str | PathLike[str] | None = None) -> str:
-    """Generate an importable Python draft, optionally writing a new file."""
+def _python_draft(app: FastAPI, language: Language) -> str:
+    t = partial(translate, language)
     lines = [
-        "# Generated draft from registered FastAPI routes.",
-        "# Review authentication, authorization and purpose before using this design.",
-        "# Observed references are comments to keep the design independent of the app.",
+        f"# {t('Generated draft from registered FastAPI routes.')}",
+        f"# {t('Review authentication, authorization and purpose before using this design.')}",
+        f"# {t('Observed references are comments to keep the design independent of the app.')}",
         "from fasty_safety import Auth, Endpoint",
     ]
     keys: set[tuple[str, str]] = set()
@@ -36,15 +43,19 @@ def export_design(app: FastAPI, *, output: str | PathLike[str] | None = None) ->
         if route.kind == "builtin":
             continue
         if not isinstance(registered, APIRoute) or route.path is None:
-            lines.extend(("", f"# Skipped {route.kind!r} at {route.path!r}."))
+            note = t("Skipped {kind} at {path}.", kind=repr(route.kind), path=repr(route.path))
+            lines.extend(("", f"# {note}"))
             continue
         for method in route.methods:
             if method not in _METHODS:
-                lines.extend(("", f"# Unsupported method {method!r} at {route.path!r}."))
+                note = t("Unsupported method {method} at {path}.", method=repr(method), path=repr(route.path))
+                lines.extend(("", f"# {note}"))
                 continue
             key = (method, route.path)
             if key in keys:
-                lines.extend(("", f"# Duplicate route {method!r} at {route.path!r}; review route order."))
+                note = t("Duplicate route {method} at {path}; review route order.",
+                         method=repr(method), path=repr(route.path))
+                lines.extend(("", f"# {note}"))
                 continue
             keys.add(key)
             parts = re.findall(r"[A-Za-z0-9]+", route.path)
@@ -63,17 +74,78 @@ def export_design(app: FastAPI, *, output: str | PathLike[str] | None = None) ->
             if route.deprecated:
                 lines.append("    deprecated = True")
             if route.handler is not None:
-                lines.append(f"    # Observed handler: {route.handler!r}")
+                lines.append(f"    # {t('Observed handler')}: {route.handler!r}")
             if route.request_models:
-                lines.append(f"    # Observed request models: {route.request_models!r}")
+                lines.append(f"    # {t('Observed request models')}: {route.request_models!r}")
             if route.response_model is not None:
-                lines.append(f"    # Observed response model: {route.response_model!r}")
+                lines.append(f"    # {t('Observed response model')}: {route.response_model!r}")
             if route.dependencies:
-                lines.append("    # Observed dependency graph:")
+                lines.append(f"    # {t('Observed dependency graph')}:")
                 lines.extend(f"    #   {note}" for note in _dependency_notes(route.dependencies))
 
-    source = "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n"
+
+
+def export_design(
+    app: FastAPI, *,
+    output: str | PathLike[str] | None = None,
+    format: Literal["python", "md", "json"] = "python",
+    design: Design | None = None,
+    config: type[Config] = Config,
+    language: LanguageSetting | None = None,
+    include_audit: bool = True,
+) -> str:
+    """Draft Python from observed routes or document a declared design."""
+    source, _ = _export_with_report(
+        app, output=output, format=format, design=design, config=config,
+        language=language, include_audit=include_audit,
+    )
+    return source
+
+
+def _export_with_report(
+    app: FastAPI, *,
+    output: str | PathLike[str] | None,
+    format: Literal["python", "md", "json"],
+    design: Design | None,
+    config: type[Config],
+    language: LanguageSetting | None,
+    include_audit: bool,
+) -> tuple[str, AuditReport | None]:
+    if not isinstance(app, FastAPI):
+        raise TypeError("Expected a FastAPI application")
+    resolved_language = resolve_language(config.language if language is None else language)
+    report = None
+    if format == "python":
+        if design is not None:
+            raise ValueError("Specify a design only with Markdown or JSON export")
+        source = _python_draft(app, resolved_language)
+        if include_audit:
+            report = audit(app, config=config, language=resolved_language)
+            source += f"\n# {translate(resolved_language, 'Application audit')}\n"
+            source += "".join(f"# {line}\n" for line in report.summary().splitlines())
+    elif format in ("md", "json"):
+        document_source = "explicit" if design is not None else "registered"
+        if design is None:
+            design = registered_design(app)
+        if design is None:
+            raise ValueError("Markdown and JSON export require an explicit or registered design")
+        specs = endpoint_specs(design).values()
+        document: DesignDocument = {
+            "schema_version": 1,
+            "source": document_source,
+            "endpoints": [endpoint_document(spec) for spec in specs],
+        }
+        if include_audit:
+            report = audit(app, design=tuple(spec.declaration for spec in specs),
+                           config=config, language=resolved_language)
+            document["audit"] = report.to_dict()
+        source = render_markdown(document, resolved_language, report) if format == "md" else json.dumps(
+            document, ensure_ascii=False, indent=2,
+        ) + "\n"
+    else:
+        raise ValueError(f"Unsupported design format: {format!r}")
     if output is not None:
         with Path(output).open("x", encoding="utf-8", newline="\n") as file:
             file.write(source)
-    return source
+    return source, report

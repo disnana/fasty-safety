@@ -10,6 +10,7 @@ from niltest import _config
 
 from docs.examples import niltest_authorization
 from docs.examples.niltest_authorization import AdminReport, app, run_authorization_cases
+from fasty_safety import GET
 from fasty_safety.cli import main
 from fasty_safety.niltest import assert_authorization_coverage
 
@@ -22,7 +23,7 @@ def test_niltest_gate_requires_passing_http_results_for_all_outcomes(monkeypatch
     result = run_authorization_cases(app)
     scenario, = result.scenarios
     assert {case.actual for case in scenario.cases} == {"401", "403", "200"}
-    assert_authorization_coverage(app, design=AdminReport, result=result)
+    assert_authorization_coverage(app, result=result)
 
     without_forbidden = replace(scenario, cases=tuple(
         case for case in scenario.cases if not case.name.endswith("[forbidden]")
@@ -45,17 +46,30 @@ def test_niltest_gate_requires_passing_http_results_for_all_outcomes(monkeypatch
             app, design=AdminReport, result=result, required_cases=("cross-tenant",),
         )
 
+    class RequireStateCheck(AdminReport):
+        authorization_cases = ("state unchanged after denial",)
 
-def test_cli_combines_niltest_and_structure_as_json(monkeypatch, capsys):
+    class Report(RequireStateCheck, method=GET, path="/admin/report"):
+        authorization_cases = ()
+
+    with pytest.raises(AssertionError, match="state unchanged after denial"):
+        assert_authorization_coverage(app, design=Report, result=result)
+
+
+def test_cli_combines_niltest_and_structure_as_json(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(_config, "_MODE", "test")
     args = ["audit", f"{EXAMPLE}:app", "--niltest", f"{EXAMPLE}:run_authorization_cases", "--json"]
-    assert main([*args, "--design", EXAMPLE]) == 0
+    assert main(args) == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out) == {
         "passed": True, "findings": [],
+        "structure_passed": True, "behavior": "passed",
         "niltest": {"passed": True, "passed_cases": 3, "failed_cases": 0, "problems": []},
     }
     assert "Report access" in captured.err
+    assert main(["audit", f"{EXAMPLE}:app", "--json"]) == 0
+    without_runner = json.loads(capsys.readouterr().out)
+    assert without_runner["structure_passed"] and without_runner["behavior"] == "not_run"
 
     def incomplete_runner(application):
         result = run_authorization_cases(application)
@@ -68,9 +82,12 @@ def test_cli_combines_niltest_and_structure_as_json(monkeypatch, capsys):
     assert incomplete["findings"] == []
     assert incomplete["niltest"]["failed_cases"] == 0
     assert not incomplete["passed"]
+    assert incomplete["structure_passed"] and incomplete["behavior"] == "failed"
 
+    (tmp_path / "unbound_app.py").write_text("from fastapi import FastAPI\napp = FastAPI()\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit) as error:
-        main(args)
+        main(["audit", "unbound_app:app", "--niltest", f"{EXAMPLE}:run_authorization_cases"])
     assert error.value.code == 2
 
 
@@ -82,20 +99,24 @@ def test_pytest_plugin_runs_audit_as_an_item(tmp_path):
         "-W", "ignore:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning",
     ]
     env = {
-        **os.environ, "PYTHONPATH": os.pathsep.join((str(root / "src"), str(root))),
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join(filter(None, (str(root / "src"), str(root), os.getenv("PYTHONPATH")))),
         "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "NILTEST_MODE": "test", "PYTHONUTF8": "1",
     }
     success = subprocess.run(
         [*command, "--fasty-safety-app", f"{EXAMPLE}:app",
-         "--fasty-safety-design", EXAMPLE,
          "--fasty-safety-niltest", f"{EXAMPLE}:run_authorization_cases"],
         cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=30,
     )
     assert success.returncode == 0, success.stdout + success.stderr
     assert "1 passed" in success.stdout
 
+    (tmp_path / "plain_app.py").write_text(
+        "from fastapi import FastAPI\napp = FastAPI()\napp.get('/')(lambda: {})\n",
+        encoding="utf-8",
+    )
     failure = subprocess.run(
-        [*command, "--fasty-safety-app", "main:app"],
+        [*command, "--fasty-safety-app", "plain_app:app"],
         cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=30,
     )
     assert failure.returncode == 1, failure.stdout + failure.stderr

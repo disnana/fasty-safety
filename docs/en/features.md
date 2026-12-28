@@ -1,0 +1,27 @@
+# Features
+
+[日本語](../features.md)
+
+| Feature | Main API or command | What it provides |
+| --- | --- | --- |
+| Inspection | `inspect()` / `inspect` | Methods, paths, route order, dependencies, models, and exposed app settings |
+| Design audit | `audit()` / `audit` | Finding IDs, locations, evidence, and suggested actions |
+| Route registration | `Endpoint.bind()` / `register()` | Registers declared methods, paths, and dependencies. Rejects missing authentication dependencies and detected route conflicts |
+| Startup audit | `protect()` | Emits warnings, fails startup on findings, or disables automatic auditing |
+| Design export | `export_design()` / `export` | Python drafts, Markdown review documents, and structured JSON |
+| Authorization testing | NilTest integration and pytest plugin | Checks that required cases from the design ran and passed |
+
+Audit messages and design exports support Japanese and English. Finding IDs and JSON keys stay stable.
+
+## Audit rules
+
+| Rules | What they check |
+| --- | --- |
+| SEC001–SEC003 | Swagger UI, ReDoc, and OpenAPI settings |
+| SEC004–SEC006 | Debug mode, broad CORS configuration, and the app-level host allowlist |
+| SEC008–SEC010 | Undeclared authentication intent, missing dependencies, and routes without a matching design |
+| SEC013–SEC014 | Conflicting requirements, overridden dependencies, and access declarations without a matching guard |
+| DES001–DES002 | Missing routes and differences in models, status codes, deprecation, or path parameters |
+| INS001–INS002 | Routes outside the HTTP audit and earlier routes that can handle the same request |
+
+[How it works](architecture.md) · [Usage](usage.md) · [Authorization tests](authorization-testing.md)
