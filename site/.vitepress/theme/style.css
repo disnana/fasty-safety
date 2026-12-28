@@ -14,6 +14,22 @@
 .vp-doc :is(td, th) { min-width: 6em; }
 .vp-doc table { font-variant-numeric: tabular-nums; }
 .vp-doc a { text-underline-offset: .2em; }
+.vp-doc div[class*='language-'] pre code {
+  width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.vp-doc .language-sh pre .line > span {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+@media (max-width: 639px) {
+  .vp-doc div[class*='language-'] pre { padding-top: 32px; }
+  .vp-doc div[class*='language-'] pre code { font-size: 13px; }
+}
 .VPHome .VPHero .text { font-size: clamp(26px, 4vw, 42px); line-height: 1.35; text-wrap: balance; }
 .VPHome .VPHero .tagline { font-size: 18px; line-height: 1.7; }
 .VPHome .vp-doc { max-width: 920px; margin: auto; padding: 0 24px 48px; }
