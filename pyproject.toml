@@ -11,7 +11,7 @@ license-files = ["LICENSE"]
 description = "Audit FastAPI routes against declared access policies and verify authorization in CI."
 readme = {file = "PYPI.md", content-type = "text/markdown"}
 requires-python = ">=3.11"
-dependencies = ["fastapi>=0.121,<1", "pydantic>=2.9,<3"]
+dependencies = ["fastapi>=0.121,<1", "pydantic>=2.14.4,<3"]
 
 [project.urls]
 Documentation = "https://disnana.github.io/fasty-safety/"
