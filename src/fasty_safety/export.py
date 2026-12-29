@@ -12,9 +12,20 @@ from fastapi.routing import APIRoute
 from ._design_document import DesignDocument, endpoint_document, render_markdown
 from ._i18n import Language, LanguageSetting, resolve_language, translate
 from ._registry import registered_design
-from .audit import AuditReport, audit
+from .audit import AuditReport, _audit_specs, audit
 from .design import Config, Design, _METHODS, endpoint_specs
-from .inspection import DependencyInfo, effective_routes, inspect
+from .inspection import DependencyInfo, effective_routes, inspect, observed_models
+
+
+def _design_json(document: DesignDocument) -> str:
+    """Keep each endpoint on a single diffable line without changing schema v1."""
+    def encode(value: object) -> str:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+    lines = [f'  "{key}":{encode(value)}' for key, value in document.items() if key != "endpoints"]
+    rows = ",\n".join("    " + encode(row) for row in document["endpoints"])
+    lines.append('  "endpoints":[\n' + rows + '\n  ]')
+    return "{\n" + ",\n".join(lines) + "\n}\n"
 
 
 def _dependency_notes(
@@ -123,6 +134,8 @@ def _export_with_report(
         if include_audit:
             report = audit(app, config=config, language=resolved_language)
             source += f"\n# {translate(resolved_language, 'Application audit')}\n"
+            behavior = translate(resolved_language, "Behavior tests: {status}", status=translate(resolved_language, "Not run"))
+            source += f"# {behavior}\n"
             source += "".join(f"# {line}\n" for line in report.summary().splitlines())
     elif format in ("md", "json"):
         document_source = "explicit" if design is not None else "registered"
@@ -130,19 +143,19 @@ def _export_with_report(
             design = registered_design(app)
         if design is None:
             raise ValueError("Markdown and JSON export require an explicit or registered design")
-        specs = endpoint_specs(design).values()
+        specs = endpoint_specs(design)
         document: DesignDocument = {
             "schema_version": 1,
             "source": document_source,
-            "endpoints": [endpoint_document(spec) for spec in specs],
+            "endpoints": [endpoint_document(spec) for spec in specs.values()],
         }
+        models = observed_models(app)
+        for entry in document["endpoints"]:
+            entry["observed_models"] = models.get((entry["method"], entry["path"]), [])
         if include_audit:
-            report = audit(app, design=tuple(spec.declaration for spec in specs),
-                           config=config, language=resolved_language)
-            document["audit"] = report.to_dict()
-        source = render_markdown(document, resolved_language, report) if format == "md" else json.dumps(
-            document, ensure_ascii=False, indent=2,
-        ) + "\n"
+            report = _audit_specs(app, specs, config, resolved_language)
+            document["audit"] = {**report.to_dict(), "structure_passed": report.passed, "behavior": "not_run"}
+        source = render_markdown(document, resolved_language, report) if format == "md" else _design_json(document)
     else:
         raise ValueError(f"Unsupported design format: {format!r}")
     if output is not None:

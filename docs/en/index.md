@@ -6,6 +6,8 @@
 
 [Development recipes](recipes.md) · [Run the examples](examples.md) · [Review changes in CI](baseline.md)
 
+[What you can do](overview.md)
+
 ## Find a task
 
 | Goal | Instructions and code | What to check |
@@ -14,6 +16,7 @@
 | Develop with type hints | [Runnable examples](examples.md) | [Registration and inheritance](architecture.md) |
 | Restrict an operation | [Authorization guards](guards.md) | [Report access decisions](examples.md) |
 | Verify access in CI | [NilTest and pytest](authorization-testing.md) | [Session checks](validation.md) |
+| Review authorization with an AI tool | [Export JSON for one route](recipes.md#ai-review) | [Design changes and test results](baseline.md) |
 
 ## Documentation
 

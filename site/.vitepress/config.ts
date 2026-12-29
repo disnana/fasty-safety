@@ -6,15 +6,15 @@ function navigation(en: boolean) {
   const page = (slug: string, ja: string, english: string) => ({
     text: label(ja, english), link: (en ? '/en/' : '/') + slug,
   })
+  const docs = page('overview', 'ドキュメント', 'Documentation')
   const start = page('recipes', 'やりたいことから探す', 'Find a task')
   const features = page('features', '機能と指摘 ID', 'Features and rule IDs')
   const examples = page('examples', '実行サンプル', 'Runnable examples')
   return {
-    nav: [start, examples, features],
+    nav: [docs, page('examples', '実行サンプル', 'Examples'), page('features', '機能と指摘 ID', 'Features')],
     sidebar: [
       { text: label('はじめに', 'Start here'), items: [
-        page('', 'ドキュメント', 'Documentation'), start,
-        page('overview', '導入できる場面', 'When to use it'),
+        page('', 'ホーム', 'Home'), docs, start,
         page('usage', 'インストールと基本操作', 'Installation and usage'), examples,
       ] },
       { text: label('実装とテスト', 'Develop and test'), items: [

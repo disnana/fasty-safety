@@ -6,15 +6,49 @@ FastAPI アプリのルートと依存関係を調べ、Python で宣言した�
 
 ## インストール
 
-リポジトリのルートで実行します。対応範囲は Python 3.11 以上、FastAPI 0.136.1 以上 0.137 未満です。
+Python 3.11 以上の仮想環境で、通常は [PyPI の安定版](https://pypi.org/project/fasty-safety/) を使います。0.5.0 の依存条件は `fastapi>=0.121,<1`、`pydantic>=2.9,<3` です。
 
 ```sh
+python -m pip install fasty-safety
+```
+
+NilTest と pytest も連携する場合は次のコマンドを使います。
+
+```sh
+python -m pip install "fasty-safety[niltest,pytest]"
+```
+
+### GitHub の開発版
+
+開発中の変更を試す場合は Git が使える環境で次を実行します。CI で固定する場合は `main` を確認済みのコミット SHA に置き換えてください。
+
+```sh
+python -m pip install "git+https://github.com/disnana/fasty-safety.git@main"
+```
+
+### サンプルと開発環境
+
+[実行例](examples.md) のファイルはリポジトリにあります。[貢献ガイド](https://github.com/disnana/fasty-safety/blob/main/CONTRIBUTING.md) も参照してください。セキュリティ上の問題は [非公開窓口](https://github.com/disnana/fasty-safety/security/policy) へお願いします。
+
+```sh
+git clone https://github.com/disnana/fasty-safety.git
+cd fasty-safety
 python -m pip install -e ".[test]"
 python -m pytest
 python -m mypy
 ```
 
 ## 既存アプリを検査する
+
+端末で入力元と依存関数の階層を読むには `--text` を指定します。言語は OS に従い、`--lang ja` または `--lang en` で切り替えられます。表示は登録された宣言です。依存関数の実行回数や認可の成否は示しません。
+
+```sh
+fasty-safety inspect main:app --text --lang ja
+fasty-safety audit main:app --lang ja
+fasty-safety export main:app --format md --lang ja
+```
+
+設計を共有するときは Markdown、[基準との比較](baseline.md)には JSON が便利です。次の `inspect` は既定の JSON を出力します。
 
 ```sh
 fasty-safety inspect main:app
@@ -131,12 +165,54 @@ assert report.passed, report.summary()
 
 作業環境の Python インタープリターにパッケージをインストールし、PyCharm などの IDE で同じインタープリターを選択します。配布パッケージには PEP 561 の `py.typed` を同梱しています。
 
+`class Health(Endpoint, method=GET, path="/health"):` と書くと、宣言を開いたときにメソッドとパスが同じ行で見えます。クラス本体では `auth` や `checks` を先に置くと、認可条件を見つけやすくなります。
+
+既存アプリは FastAPI のデコレーターと型注釈をそのまま使って監査を始められます。独立した契約を置くルートでは、たとえば `request` を宣言すると、ハンドラーの入力型と照合できます。
+
 - `Endpoint` と `Config` を継承すると、宣言できるクラス属性と値の型を参照できます。HTTP メソッドは `GET` などの定数、認証・モード・指摘 ID はそれぞれの Enum が補完候補になります。
 - `@Endpoint.bind` は元の関数を返し、引数と戻り値の型を保ちます。`request` で Pydantic モデルを指定するときは、ハンドラー引数にも同じ型を付けます。
 - `inspect(app)` と `audit(app)` の結果は型付きオブジェクトとして参照できます。`to_dict()` では `routes` や `findings` などのキーを型検査できます。
 - パス文字列とハンドラー引数の対応、認証依存の有無、宣言とアプリの照合は `register()` と `audit()` が確認します。
 
 [型検査対象のサンプル](examples/typed_service.py)には、ハンドラーの署名保持、Pydantic モデル、ポリシー設定、JSON 出力の型の例があります。
+
+### モデルを分け、ルートと処理を並べる
+
+機能ごとのファイルにルート宣言と `.bind` を並べ、Pydantic モデルだけを名前でインポートすると、メソッド・パス・認可・処理を順に読めます。モデルを読みたいときは型注釈から定義に移動できます。
+
+```python
+class Greeting(Endpoint, method=POST, path="/greetings"):
+    auth = Auth.PUBLIC
+    purpose = "利用者の名前を使って挨拶を作る"
+    status_code = HTTPStatus.CREATED
+
+
+@Greeting.bind
+def greet(body: GreetingRequest) -> GreetingResponse:
+    return GreetingResponse(message=f"Hello, {body.name}.")
+```
+
+この例では FastAPI が型注釈から入出力モデルを決めます。型を独立した設計と照合したい場合は `request` と `response` を宣言します。保護するルートでは、[管理レポートの例](examples/niltest_authorization.py)のように `checks` の条件を処理の上に書き、[NilTest](authorization-testing.md) で許可と拒否を確認します。複数ファイルのルートはクラスのタプルを一度 `register()` に渡せます。
+
+試験アプリの管理レポートでは、認証済みで、管理者ロールと閲覧権限を両方持つことを一か所に書いています。
+
+```python
+class AdminReport(Endpoint, method=GET, path="/admin/report"):
+    auth = Auth.REQUIRED
+    dependencies = authenticate
+    checks = (
+        require_role(Role.ADMIN, current_role=current_role),
+        require_permission(Permission.REPORT_READ, current_permissions=current_permissions),
+    )
+
+    @staticmethod
+    def handler() -> StatusResponse:
+        return StatusResponse(status="ok")
+```
+
+0.5 では短い処理は静的な `handler` に直接書き、長い処理は `@AdminReport.bind` で外に分けられます。どちらも通常の関数の型を保ちます。IDE の定義ジャンプや mypy・Pyright の検査を重視する場合は、基底クラスと `method=GET, path=...` を明記します。動的な `GET("/...")` も引き続き利用できます。
+
+ロールと権限は認証済みの利用者についてサーバー側で取得します。NilTest では未認証、ロール不一致、権限不足、許可をそれぞれ確認できます。
 
 ## 設計からルートを登録する
 
@@ -187,4 +263,4 @@ protect(app, config=SafetyConfig)
 
 `Ignore(Security.AUTH_UNDEFINED, location="GET /legacy")` のように監査で表示される場所を指定すれば、同じルールと場所の全指摘を抑制できます。既定設定で `location` を省略すると、そのルールの全指摘に適用されます。
 
-認可の挙動を CI で確認する方法は [NilTest による認可テスト](authorization-testing.md) を参照してください。静的解析、既知脆弱性データベース、AI 連携は今後の範囲です。
+認可の挙動を CI で確認するには [NilTest による認可テスト](authorization-testing.md)、監査結果をコーディングエージェントに渡すには [ルート単位の JSON 出力](recipes.md#ai-review) を参照してください。静的解析と既知脆弱性データベースの照合は今後の範囲です。

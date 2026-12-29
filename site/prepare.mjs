@@ -14,7 +14,7 @@ function home(en) {
       tagline: text('共通の認証をクラスにまとめ、ルートごとの権限と実際の応答を確認できます。', 'Share authentication across routes and check access rules against real responses.'),
       actions: [
         { theme: 'brand', text: text('使い始める', 'Get started'), link: base + 'usage' },
-        { theme: 'alt', text: text('開発レシピ', 'Find a task'), link: base + 'recipes' },
+        { theme: 'alt', text: text('何ができる？', 'What can I do?'), link: base + 'overview' },
       ],
     },
     features: [
@@ -32,6 +32,11 @@ function home(en) {
         title: text('設計変更を見つける', 'Review design changes'),
         details: text('レビューした設計と比較し、変わったルートや権限を CI で確認します。', 'Compare a reviewed design with the current declarations in CI.'),
         link: base + 'baseline',
+      },
+      {
+        title: text('AI に認可のレビューを頼む', 'Review authorization with AI'),
+        details: text('対象ルートの設計、監査の指摘、拒否テスト候補を JSON で渡せます。', 'Share a route declaration, audit findings, and suggested denial tests as JSON.'),
+        link: base + 'recipes#ai-review',
       },
     ],
   }

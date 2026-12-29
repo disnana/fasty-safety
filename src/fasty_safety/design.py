@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 from types import GenericAlias, ModuleType, UnionType
-from typing import ClassVar, Final, Literal, TypeVar, cast
+from typing import ClassVar, Final, Literal, ParamSpec, TypeVar, cast
 
 from fastapi.params import Depends
 from pydantic import BaseModel
@@ -90,6 +90,7 @@ class Config:
     mode: ClassVar[Mode] = Mode.WARN
     language: ClassVar[LanguageSetting] = Language.AUTO
     require_behavior_tests: ClassVar[bool] = False
+    require_unchanged_on_denial: ClassVar[bool] = False
     strict_ignores: ClassVar[bool] = False
     require_public_purpose: ClassVar[bool] = False
     require_response_model: ClassVar[bool] = False
@@ -99,7 +100,8 @@ class Config:
 Dependency = Callable[..., object] | Depends
 PolicyValue = str | Enum
 ResponseModel = type[object] | GenericAlias | UnionType
-Handler = TypeVar("Handler", bound=Callable[..., object])
+_Params = ParamSpec("_Params")
+_Result = TypeVar("_Result")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -112,6 +114,12 @@ class Authorization:
 
 
 class Endpoint:
+    """Declare a route with method and path. Use a static handler or @Route.bind.
+
+    Prefer class Route(Endpoint, method=GET, path="/items") for IDE completion.
+    Set auth explicitly or inherit it from a shared policy.
+    """
+
     prefix: ClassVar[str] = ""
     method: ClassVar[HTTPMethod | None] = None
     path: ClassVar[str | None] = None
@@ -129,7 +137,8 @@ class Endpoint:
     response: ClassVar[ResponseModel | None] = None
     status_code: ClassVar[int | None] = None
     deprecated: ClassVar[bool | None] = None
-    handler: ClassVar[Callable[..., object] | None] = None
+    # An implicit class attribute also allows a typed staticmethod override in Pyright.
+    handler: Callable[..., object] | None = None
 
     def __init_subclass__(
         cls, *, method: HTTPMethod | None = None, path: str | None = None,
@@ -151,7 +160,8 @@ class Endpoint:
             cls.path = path
 
     @classmethod
-    def bind(cls, handler: Handler) -> Handler:
+    def bind(cls, handler: Callable[_Params, _Result]) -> Callable[_Params, _Result]:
+        """Attach a separate handler and preserve its parameter and return types."""
         if not callable(handler):
             raise TypeError("The endpoint handler must be callable")
         if cls.__dict__.get("handler") is not None:
@@ -199,7 +209,10 @@ class EndpointSpec:
         return tuple(cases)
 
 
-def endpoint_specs(design: Design) -> dict[tuple[str, str], EndpointSpec]:
+EndpointSpecs = dict[tuple[str, str], EndpointSpec]
+
+
+def endpoint_specs(design: Design) -> EndpointSpecs:
     declarations: Iterable[type[Endpoint]]
     if isinstance(design, ModuleType):
         declarations = (
@@ -231,7 +244,9 @@ def endpoint_specs(design: Design) -> dict[tuple[str, str], EndpointSpec]:
         )):
             raise ValueError(f"{declaration.__name__}: use an empty prefix or a path like '/admin'")
         path = prefix + path
-        compile_path(path)
+        # Literal paths have no Starlette parameter converters to validate.
+        if "{" in path:
+            compile_path(path)
         if not isinstance(declaration.auth, Auth):
             raise TypeError(f"{declaration.__name__}: auth must be an Auth value")
 

@@ -2,7 +2,7 @@
 
 [目次](index.md) · [English](en/examples.md)
 
-リポジトリ直下で [インストール](usage.md) を済ませて実行します。
+[サンプルと開発環境](usage.md#サンプルと開発環境) の手順で準備し、リポジトリ直下で実行します。
 
 ## 登録済みの設計を確認する
 
@@ -21,7 +21,7 @@ python -m docs.examples.typed_service
 python -m mypy
 ```
 
-[typed_service.py](examples/typed_service.py) は `POST /greetings` の入力・応答モデルと `201` を宣言します。アプリの監査後にルート情報を表示し、mypy がハンドラーの戻り値と検査結果の型を確認します。
+[typed_service.py](examples/typed_service.py) は `POST /greetings` の宣言と `.bind` した関数を隣に置き、[型定義](examples/typed_models.py) を別ファイルから名前でインポートします。FastAPI は関数の引数と戻り値の型注釈から入出力モデルを決めます。サンプルは登録後のモデルとステータス `201` を検証し、mypy はハンドラーの戻り値と検査結果の型を確認します。
 
 ## 管理レポートを4通りの利用者で試す
 

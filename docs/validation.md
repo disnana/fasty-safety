@@ -31,8 +31,13 @@
 | `POST /refresh [forbidden]` | 別アカウントと別セッションの要求をそれぞれ `401` で拒否。各拒否の直後に両セッション行がメモリ内 DB・保存先 SQLite で不変で、本人はその後も更新できることを確認。 |
 | `POST /refresh [allowed]` | 本人の更新が成功し、レスポンスの利用者 ID が本人と一致。 |
 | `Refresh invalidates previous session credentials` | 更新後に古い資格情報を拒否し、新しいアクセストークンでアクセスできる。 |
+| `Refresh rejects a missing owner ID without changing the session` | 所有者 ID の入力不足で 422。 |
+| `Ownership guard rejects an unresolved owner without changing the session` | 所有者 ID の取得結果が None で 401。 |
+| `Ownership guard rejects an unresolved actor without changing the session` | 本人 ID の取得結果が None で 401。 |
 | `Concurrent refresh accepts the previous credential only once` | 同じ旧資格情報の2件を同時に送り、結果が `200` と `401` の1件ずつになる。 |
 
 ローカルの pytest は既定でプロセス内の試験クライアントを使います。稼働中のサーバーや既存 DB への依存がないため、同時更新も通常の回帰テストとして実行できます。起動済みのテスト専用サーバーを対象にする場合は、`E2E_BASE_URL` を明示します。
 
 同じ導入手順を試すには、[実行可能な NilTest サンプル](examples/niltest_authorization.py)と[認可テストガイド](authorization-testing.md)を使ってください。
+
+`require_unchanged_on_denial = True` を有効にし、19 ケースでセッション行やレポート権限の状態維持を 15 件確認しました。`missing_actor` の比較記録だけを省くと、19 ケースが成功しても監査は `missing_comparison` で失敗しました。

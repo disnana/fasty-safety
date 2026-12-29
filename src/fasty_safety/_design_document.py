@@ -1,7 +1,7 @@
 from enum import Enum
 from functools import partial
 from html import escape
-from typing import Literal, NotRequired, TypedDict, get_args, get_origin
+from typing import Literal, NotRequired, TypedDict
 
 from fastapi.params import Depends
 
@@ -9,7 +9,7 @@ from ._i18n import Language, translate
 from .audit import AuditData, AuditReport
 from .authorization import _owner_requirement, _permission_requirement, _role_requirement
 from .design import Endpoint, EndpointSpec, _as_dependency, _items
-from .inspection import _name
+from .inspection import ObservedModels, _model_name, _name
 
 
 class DependencyDeclaration(TypedDict):
@@ -33,7 +33,7 @@ class AuthorizationDeclaration(TypedDict):
 
 
 class GuardScenario(TypedDict):
-    condition: Literal["different_role", "missing_permission", "different_owner", "missing_owner"]
+    condition: Literal["different_role", "missing_permission", "different_owner", "missing_owner", "missing_actor"]
     requirement: str
     expected: Literal["deny"]
 
@@ -52,6 +52,8 @@ def guard_scenarios(checks: list[DependencyDeclaration]) -> list[GuardScenario]:
             source = check["owner_id_source"]
             cases.append({"condition": "different_owner", "requirement": source, "expected": "deny"})
             cases.append({"condition": "missing_owner", "requirement": source, "expected": "deny"})
+        if "actor_id_source" in check:
+            cases.append({"condition": "missing_actor", "requirement": check["actor_id_source"], "expected": "deny"})
     return cases
 
 
@@ -73,14 +75,20 @@ class EndpointDeclaration(TypedDict):
     authorization: list[AuthorizationDeclaration]
     unmapped_authorization: tuple[str, ...]
     required_authorization_cases: tuple[str, ...]
+    observed_models: NotRequired[list[ObservedModels]]
     suggested_cases: NotRequired[list[GuardScenario]]
+
+
+class ExportAudit(AuditData):
+    structure_passed: bool
+    behavior: Literal["not_run"]
 
 
 class DesignDocument(TypedDict):
     schema_version: int
     source: str
     endpoints: list[EndpointDeclaration]
-    audit: NotRequired[AuditData]
+    audit: NotRequired[ExportAudit]
 
 
 def _dependency_document(dependency: Depends) -> DependencyDeclaration:
@@ -104,20 +112,6 @@ def _dependency_document(dependency: Depends) -> DependencyDeclaration:
         result["actor_id_source"] = _name(ownership.actor_id)
         result["owner_id_source"] = _name(ownership.owner_id)
     return result
-
-
-def _model_name(model: object) -> str | None:
-    if model is None:
-        return None
-    if (origin := get_origin(model)) is None:
-        return _name(model)
-    # A type annotation can contain arbitrary literal values. Record type names only.
-    arguments = [
-        _model_name(argument) or "None"
-        if isinstance(argument, type) or get_origin(argument) is not None else "..."
-        for argument in get_args(model)
-    ]
-    return f"{_name(origin)}[{', '.join(arguments)}]"
 
 
 def _authorization_document(declaration: type[Endpoint]) -> list[AuthorizationDeclaration]:
@@ -229,6 +223,13 @@ def render_markdown(document: DesignDocument, language: Language, report: AuditR
         ):
             if value is not None:
                 lines.append(f"- {t(label)}: {_code(str(value))}")
+        for models in item.get("observed_models", []):
+            if models["request_models"]:
+                lines.append(f"- {t('Observed request models')}: " + ", ".join(
+                    _code(model) for model in models["request_models"]
+                ))
+            if models["response_model"] is not None:
+                lines.append(f"- {t('Observed response model')}: {_code(models['response_model'])}")
         for label, dependencies in (
             ("Dependencies", item["dependencies"]), ("Authorization checks", item["checks"]),
         ):
@@ -262,12 +263,15 @@ def render_markdown(document: DesignDocument, language: Language, report: AuditR
                 "different_role": "Use a different role from {value}.",
                 "missing_permission": "Omit the grant {value}.",
                 "different_owner": "Use another owner from {value}.",
+                "missing_actor": "Return no authenticated actor ID from {value}.",
                 "missing_owner": "Return no owner from {value}.",
             }
             for scenario in item["suggested_cases"]:
                 lines.append("- [ ] " + t(labels[scenario["condition"]], value=_code(scenario["requirement"])))
     if report is not None:
         lines.extend(("", f"## {t('Application audit')}", ""))
+        lines.append(t("Behavior tests: {status}", status=t("Not run")))
+        lines.append("")
         if report.passed:
             lines.append(t("No active findings in the evaluated rules."))
         for finding in report.findings:

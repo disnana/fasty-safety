@@ -1,21 +1,16 @@
-from typing import cast
-
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fasty_safety import GET, Auth, Endpoint, register
 
 
-class Health(GET("/health")):  # type: ignore[misc]  # mypy rejects dynamically computed base classes.
+class Health(Endpoint, method=GET, path="/health"):
     auth = Auth.PUBLIC
     purpose = "Service health"
 
-
-def health() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-cast(type[Endpoint], Health).bind(health)
+    @staticmethod
+    def handler() -> dict[str, str]:
+        return {"status": "ok"}
 
 
 class Ping(Endpoint):
