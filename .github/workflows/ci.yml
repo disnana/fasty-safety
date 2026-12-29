@@ -32,6 +32,12 @@ jobs:
           - os: ubuntu-latest
             python: "3.11"
             dependencies: minimum
+          - os: ubuntu-latest
+            python: "3.11"
+            dependencies: "0.136.1"
+          - os: ubuntu-latest
+            python: "3.11"
+            dependencies: "0.137.0"
     env:
       PYTHONUTF8: "1"
     steps:
@@ -46,7 +52,10 @@ jobs:
       - if: matrix.dependencies == 'supported'
         run: python -m pip install -e ".[test]" coverage
       - if: matrix.dependencies == 'minimum'
-        run: python -m pip install -e ".[test]" coverage "fastapi==0.136.1" "starlette==0.46.0" "pydantic==2.9.0"
+        run: python -m pip install -e ".[test]" coverage "fastapi==0.121.0" "starlette==0.46.0" "pydantic==2.9.0"
+      - if: matrix.dependencies != 'minimum' && matrix.dependencies != 'supported'
+        run: python -m pip install -e ".[test]" coverage "fastapi==${{ matrix.dependencies }}"
+      - run: python -m pip check
       - run: python -m coverage run --source=fasty_safety -m pytest
       - name: Audit the example and require authorization tests
         env:
@@ -93,6 +102,7 @@ jobs:
       - name: Check installed command, pytest entry point and typing marker
         run: |
           fasty-safety audit main:app
+          python -c "from importlib.metadata import distribution; d = distribution('fasty-safety'); assert d.metadata['License-Expression'] == 'MIT'; assert 'Copyright (c) 2026 disnana and contributors' in d.read_text('licenses/LICENSE')"
           python -c "from importlib.metadata import distribution; from importlib.resources import files; package = distribution('fasty-safety'); assert any(e.group == 'pytest11' and e.name == 'fasty_safety' for e in package.entry_points); assert files('fasty_safety').joinpath('py.typed').is_file()"
       - name: Save checked distributions
         if: github.ref == 'refs/heads/main'

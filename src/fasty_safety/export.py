@@ -14,7 +14,7 @@ from ._i18n import Language, LanguageSetting, resolve_language, translate
 from ._registry import registered_design
 from .audit import AuditReport, audit
 from .design import Config, Design, _METHODS, endpoint_specs
-from .inspection import DependencyInfo, inspect
+from .inspection import DependencyInfo, effective_routes, inspect
 
 
 def _dependency_notes(
@@ -39,7 +39,7 @@ def _python_draft(app: FastAPI, language: Language) -> str:
     ]
     keys: set[tuple[str, str]] = set()
     names: set[str] = set()
-    for route, registered in zip(inspect(app).routes, app.routes, strict=True):
+    for route, registered in zip(inspect(app).routes, effective_routes(app), strict=True):
         if route.kind == "builtin":
             continue
         if not isinstance(registered, APIRoute) or route.path is None:

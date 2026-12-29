@@ -1,13 +1,13 @@
 """FastAPI compatibility adapter for registered routes and dependencies."""
 
 from collections.abc import Iterable, Iterator, Sequence
+from copy import copy
 from dataclasses import asdict, dataclass
 import re
 from typing import TypedDict, cast
 
 from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
-from fastapi.dependencies.utils import get_flat_dependant
 from fastapi.routing import APIRoute
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
@@ -91,9 +91,36 @@ def _name(value: object) -> str:
     return f"{module}.{name}"
 
 
+def effective_routes(app: FastAPI) -> Iterator[BaseRoute]:
+    """Resolve included routers without modifying FastAPI's shared route objects."""
+    for route in app.routes:
+        contexts = getattr(route, "effective_route_contexts", None)
+        if not callable(contexts):
+            yield route
+            continue
+        for context in contexts():
+            original = context.original_route
+            if not isinstance(original, APIRoute):
+                yield context.starlette_route or original
+                continue
+            resolved = copy(original)
+            for name in ("path", "path_format", "path_regex", "param_convertors", "dependant",
+                         "deprecated", "include_in_schema", "status_code", "response_model"):
+                setattr(resolved, name, getattr(context, name))
+            yield resolved
+
+
+def dependency_scopes(node: Dependant) -> tuple[str, ...]:
+    if hasattr(node, "own_oauth_scopes"):
+        parents = getattr(node, "parent_oauth_scopes", None) or ()
+        own = getattr(node, "own_oauth_scopes", None) or ()
+        return tuple(dict.fromkeys((*parents, *own)))
+    return tuple(getattr(node, "security_scopes", None) or ())
+
+
 def _dependency_info(node: Dependant) -> DependencyInfo:
     return DependencyInfo(
-        _name(node.call), node.use_cache, node.scope, tuple(node.oauth_scopes or ()),
+        _name(node.call), node.use_cache, node.scope, dependency_scopes(node),
         tuple(_dependency_info(child) for child in node.dependencies),
     )
 
@@ -105,12 +132,22 @@ def dependency_nodes(node: Dependant) -> Iterator[Dependant]:
 
 
 def request_models(route: APIRoute) -> tuple[object, ...]:
-    fields = get_flat_dependant(route.dependant, skip_repeats=True).body_params
-    return tuple(field.field_info.annotation for field in {id(f): f for f in fields}.values())
+    nodes = (route.dependant, *dependency_nodes(route.dependant))
+    seen = set()
+    models: list[object] = []
+    for node in nodes:
+        key = (id(node.call), dependency_scopes(node), node.scope)
+        if key not in seen:
+            seen.add(key)
+            models.extend(field.field_info.annotation for field in node.body_params)
+    return tuple(models)
 
 
 def path_parameters(route: APIRoute) -> tuple[str, ...]:
-    return tuple(dict.fromkeys(field.alias for field in route._flat_dependant.path_params))
+    return tuple(dict.fromkeys(
+        field.alias for node in (route.dependant, *dependency_nodes(route.dependant))
+        for field in node.path_params
+    ))
 
 
 _PARAMETER_NAME = re.compile(r"\{([a-zA-Z_][a-zA-Z_0-9]*)\}")
@@ -222,7 +259,7 @@ def inspect(app: FastAPI, *, route_key: tuple[str, str] | None = None) -> AppInf
     if not isinstance(app, FastAPI):
         raise TypeError("Expected a FastAPI application")
     routes = []
-    for order, route in enumerate(app.routes):
+    for order, route in enumerate(effective_routes(app)):
         if route_key is not None:
             method, path = route_key
             if getattr(route, "path", None) != path or method not in (getattr(route, "methods", None) or ()):

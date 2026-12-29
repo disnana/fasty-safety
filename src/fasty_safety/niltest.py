@@ -11,6 +11,7 @@ from ._i18n import Language, LanguageSetting, resolve_language, translate
 from ._registry import registered_design
 from .design import Auth, Design, Endpoint, endpoint_specs
 from .design import AuthorizationOutcome as AuthorizationOutcome
+from .inspection import effective_routes
 
 
 def authorization_case_name(endpoint: type[Endpoint], outcome: AuthorizationOutcome) -> str:
@@ -39,8 +40,8 @@ def assert_authorization_coverage(
     specs = endpoint_specs(design)
     registered = Counter(
         (method, route.path)
-        for route in app.routes if isinstance(route, APIRoute)
-        for method in route.methods
+        for route in effective_routes(app) if isinstance(route, APIRoute)
+        for method in route.methods or ()
     )
     problems = [
         translate(resolved, "Missing design: {method} {path}", method=method, path=path)

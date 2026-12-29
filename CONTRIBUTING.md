@@ -1,0 +1,25 @@
+# Contributing / コントリビューションガイド
+
+バグ報告、ドキュメントの改善、互換性テスト、機能提案を歓迎します。公開 Issue には期待した動作、実際の動作、バージョン、最小の例を含めてください。セキュリティに関する報告は [非公開窓口](SECURITY.md) を使います。
+
+We welcome bug reports, documentation, compatibility tests and proposals. Include expected and actual behavior, versions and a minimal example in public issues. Use the [private reporting process](SECURITY.md) for security matters.
+
+## 開発環境 / Development
+
+Python 3.11 以上の仮想環境で、リポジトリのルートから実行します。Use a virtual environment with Python 3.11 or later at the repository root.
+
+```sh
+python -m pip install -e ".[test]" ruff
+python -m pytest
+python -m mypy
+python -m ruff check src tests main.py docs/examples
+```
+
+## Pull requests
+
+- 変更の目的と検証手順を記載してください。Describe the purpose and how you tested the change.
+- 不具合修正には回帰テスト、認可の変更には許可・拒否の両方を含めてください。Cover regressions and both allowed and denied requests for authorization changes.
+- 公開 API を変更するときは型情報、[日本語](docs/index.md)・[英語](docs/en/index.md)のガイド、[変更履歴](CHANGELOG.md) を更新してください。Update typing, both guides and the changelog for public API changes.
+- [サイトのビルド手順](site/README.md)で表示を確認できます。Follow the site instructions to preview Markdown changes.
+
+投稿するコードはプロジェクトの [MIT ライセンス](LICENSE) で提供できるものにしてください。Submit contributions you can distribute under this project's MIT license.

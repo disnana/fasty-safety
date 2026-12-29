@@ -7,7 +7,35 @@ from fastapi import Security as DependsWithScopes
 from fastapi.security import SecurityScopes
 from fastapi.testclient import TestClient
 
-from fasty_safety import GET, Auth, Config, Endpoint, Security, audit, protect, register
+from fasty_safety import GET, Auth, Config, Endpoint, Security, audit, inspect, protect, register
+
+
+def test_nested_router_preserves_prefix_and_inherited_dependencies():
+    def global_check() -> None:
+        pass
+
+    def router_check() -> None:
+        pass
+
+    app = FastAPI(dependencies=[DependsWithScopes(global_check)])
+    outer = APIRouter(dependencies=[DependsWithScopes(router_check)])
+    inner = APIRouter()
+
+    @inner.get("/{item_id}")
+    def item(item_id: int) -> int:
+        return item_id
+
+    outer.include_router(inner, prefix="/items")
+    app.include_router(outer, prefix="/api")
+    path = "/api/items/{item_id}"
+    route, = inspect(app, route_key=("GET", path)).routes
+    assert route.path_parameters == ("item_id",)
+    assert [d.callable.split(".")[-1] for d in route.dependencies] == [
+        "global_check", "router_check",
+    ]
+    assert any(r.path == "/{item_id}" for r in inner.routes)
+    with TestClient(app) as client:
+        assert client.get("/api/items/42").json() == 42
 
 
 def test_an_earlier_prefixed_router_cannot_shadow_a_declared_route():
@@ -32,7 +60,7 @@ def test_an_earlier_prefixed_router_cannot_shadow_a_declared_route():
     app.include_router(router)
     with pytest.raises(ValueError, match="conflicts with earlier route"):
         register(app, Record)
-    assert all(route.path != Record.path for route in app.routes)
+    assert all(getattr(route, "path", None) != Record.path for route in app.routes)
 
     app.get(Record.path, dependencies=[DependsWithScopes(authenticate)])(by_name)
     findings = audit(app, design=Record).findings

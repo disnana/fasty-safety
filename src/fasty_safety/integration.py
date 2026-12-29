@@ -12,7 +12,7 @@ from starlette.types import Lifespan
 from ._registry import remember_design
 from .audit import AuditError, audit, contract_mismatches, warn
 from .design import Auth, Config, Design, Mode, endpoint_specs
-from .inspection import RouteIndex
+from .inspection import RouteIndex, effective_routes
 
 
 def register(app: FastAPI, design: Design) -> None:
@@ -22,7 +22,7 @@ def register(app: FastAPI, design: Design) -> None:
     staged = copy(app.router)
     staged.routes = []
     specs = endpoint_specs(design)
-    earlier_routes = RouteIndex(app.routes)
+    earlier_routes = RouteIndex(effective_routes(app))
     for spec in specs.values():
         endpoint = spec.declaration
         location = f"{spec.method} {spec.path}"

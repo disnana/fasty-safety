@@ -12,7 +12,7 @@ from ._registry import registered_design
 from .authorization import _owner_requirement, _permission_requirement, _role_requirement
 from .design import Auth, Config, Design, EndpointSpec, Ignore, Security, endpoint_specs
 from .inspection import (
-    broad_cors, dependency_nodes, has_host_restriction, is_builtin_route,
+    broad_cors, dependency_nodes, dependency_scopes, effective_routes, has_host_restriction, is_builtin_route,
     path_parameters, request_models, RouteIndex,
 )
 
@@ -197,7 +197,7 @@ def _endpoint_findings(
             node.call is dependency.dependency
             and node.use_cache == dependency.use_cache
             and (dependency.scope is None or node.scope == dependency.scope)
-            and set(scopes).issubset(node.oauth_scopes or ())
+            and set(scopes).issubset(dependency_scopes(node))
             for node in nodes
         ):
             name = getattr(dependency.dependency, "__qualname__", type(dependency.dependency).__name__)
@@ -236,11 +236,11 @@ def audit(
     findings = list(_settings(app, resolved))
     matched = set()
     earlier_routes = RouteIndex()
-    for route in app.routes:
+    for route in effective_routes(app):
         if is_builtin_route(route):
             earlier_routes.add(route)
             continue
-        if not isinstance(route, APIRoute):
+        if not isinstance(route, APIRoute) or not route.methods:
             earlier_routes.add(route)
             findings.append(finding(
                 Security.UNSUPPORTED_ROUTE, "Route is outside the HTTP API audit.",
