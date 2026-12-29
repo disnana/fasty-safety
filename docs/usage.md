@@ -211,4 +211,4 @@ protect(app, config=SafetyConfig)
 
 `Ignore(Security.AUTH_UNDEFINED, location="GET /legacy")` のように監査で表示される場所を指定すれば、同じルールと場所の全指摘を抑制できます。既定設定で `location` を省略すると、そのルールの全指摘に適用されます。
 
-認可の挙動を CI で確認する方法は [NilTest による認可テスト](authorization-testing.md) を参照してください。静的解析、既知脆弱性データベース、AI 連携は今後の範囲です。
+認可の挙動を CI で確認するには [NilTest による認可テスト](authorization-testing.md)、監査結果をコーディングエージェントに渡すには [ルート単位の JSON 出力](recipes.md#ai-review) を参照してください。静的解析と既知脆弱性データベースの照合は今後の範囲です。

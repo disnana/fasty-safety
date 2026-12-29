@@ -6,6 +6,20 @@ FastAPI のルートを調べ、認証・認可の設計と照合するライブ
 
 [日本語ガイド](https://disnana.github.io/fasty-safety/usage.html) · [English guide](https://disnana.github.io/fasty-safety/en/usage.html)
 
+## AI-assisted review / AI を使ったレビュー
+
+Give a coding assistant a structured snapshot of one route to review an access policy change or draft missing authorization tests. The JSON includes the route declaration, handler name, dependencies, audit findings, and suggested denial cases when the declaration supports them.
+
+認可の変更をレビューするときや、足りないテストを考えるときに、対象ルートの JSON をコーディングエージェントに渡せます。JSON には設計宣言、ハンドラー名、依存関係、監査の指摘、宣言から導ける拒否テスト候補が入ります。
+
+```sh
+fasty-safety audit main:app --context GET /health
+```
+
+Use `--baseline` to include changes from a reviewed design and `--niltest` to include request test results. / レビュー済み設計との比較には `--baseline`、リクエストテストの結果を含めるには `--niltest` を使います。
+
+[開発レシピ](https://disnana.github.io/fasty-safety/recipes.html) · [Development recipes](https://disnana.github.io/fasty-safety/en/recipes.html)
+
 ## Changes in 0.3.1 / 0.3.1 の変更点
 
 - FastAPI support expands to `>=0.121,<1`. Inspection and audits account for nested routers, their prefixes, and inherited dependencies across the old and new router implementations.

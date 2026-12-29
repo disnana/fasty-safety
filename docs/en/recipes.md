@@ -74,7 +74,7 @@ fasty-safety audit main:app --config policy:Review
 
 The bundled app reports `SEC015` on `/ping` and `/status`. Document public access in each class's `purpose`. Missing response models produce `DES003`. [Rule details](architecture.md)
 
-## Share a single route with an AI tool
+## Share a single route with an AI tool {#ai-review}
 
 ```sh
 fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/report

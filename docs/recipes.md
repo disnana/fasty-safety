@@ -74,7 +74,7 @@ fasty-safety audit main:app --config policy:Review
 
 同梱アプリでは `/ping` と `/status` の公開理由が未記入なので `SEC015` が出ます。各クラスの `purpose` に理由を記載します。応答モデルの設定漏れは `DES003` です。[判定条件](architecture.md)
 
-## AI に一つのルートだけ渡したい
+## AI に一つのルートだけ渡したい {#ai-review}
 
 ```sh
 fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/report

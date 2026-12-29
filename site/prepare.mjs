@@ -33,6 +33,11 @@ function home(en) {
         details: text('レビューした設計と比較し、変わったルートや権限を CI で確認します。', 'Compare a reviewed design with the current declarations in CI.'),
         link: base + 'baseline',
       },
+      {
+        title: text('AI に認可のレビューを頼む', 'Review authorization with AI'),
+        details: text('対象ルートの設計、監査の指摘、拒否テスト候補を JSON で渡せます。', 'Share a route declaration, audit findings, and suggested denial tests as JSON.'),
+        link: base + 'recipes#ai-review',
+      },
     ],
   }
   return '---\n' + JSON.stringify(frontmatter, null, 2) + '\n---\n'

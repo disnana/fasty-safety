@@ -6,6 +6,8 @@ FastAPI のルートが設計どおりに認証・認可されるかを確認し
 
 Audit existing FastAPI routes, declare the intended access policy in Python, and verify required authorization cases in CI.
 
+`audit --context METHOD PATH` で、指定ルートの設計、監査の指摘、拒否テスト候補を JSON にまとめて AI に渡せます。Use route-scoped JSON to give a coding assistant the context it needs to review access changes and suggest tests.
+
 [開発レシピ](docs/recipes.md) · [CI で設計変更を確認](docs/baseline.md) · [Changelog](CHANGELOG.md)
 
 [実行例](docs/examples.md) · [認可ガード](docs/guards.md) · [設計とロードマップ](docs/design.md)

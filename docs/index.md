@@ -14,6 +14,7 @@
 | 型補完を使って実装する | [実行できる例](examples.md) | [登録と継承の仕組み](architecture.md) |
 | 操作を制限する | [認可ガード](guards.md) | [管理レポートの判定例](examples.md) |
 | CI で許可と拒否を確認する | [NilTest と pytest](authorization-testing.md) | [セッションの検証結果](validation.md) |
+| AI に認可のレビューを頼む | [ルート単位で JSON を書き出す](recipes.md#ai-review) | [設計差分とテスト結果](baseline.md) |
 
 ## ドキュメント一覧
 
