@@ -2,11 +2,35 @@
 
 [Contents](index.md) · [日本語](../usage.md)
 
-## Install from the repository
+## Installation
 
-The package requires Python 3.11 or newer and FastAPI 0.136.1 through the 0.136 patch series.
+Use a Python 3.11+ virtual environment. We recommend the [stable PyPI release](https://pypi.org/project/fasty-safety/) for most projects. Version 0.3.0 requires `fastapi>=0.136.1,<0.137`.
 
 ```sh
+python -m pip install fasty-safety
+```
+
+For both NilTest and pytest integration, use the extras.
+
+```sh
+python -m pip install "fasty-safety[niltest,pytest]"
+```
+
+### Development version from GitHub
+
+To try the wider compatibility range in the upcoming 0.3.1 release, install with Git. This version requires `fastapi>=0.121,<1` and `pydantic>=2.9,<3`. Replace `main` with a reviewed commit SHA for reproducible CI builds.
+
+```sh
+python -m pip install "git+https://github.com/disnana/fasty-safety.git@main"
+```
+
+### Examples and development
+
+The [runnable examples](examples.md) require a repository checkout. See the [contributing guide](https://github.com/disnana/fasty-safety/blob/main/CONTRIBUTING.md) and [private security reporting instructions](https://github.com/disnana/fasty-safety/security/policy).
+
+```sh
+git clone https://github.com/disnana/fasty-safety.git
+cd fasty-safety
 python -m pip install -e ".[test]"
 python -m pytest
 python -m mypy

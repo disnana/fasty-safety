@@ -1,6 +1,11 @@
 # 変更履歴 / Changelog
 
-## 0.3.0 — リリース準備中 / Unreleased
+## 0.3.1 — 開発中 / Unreleased
+
+- FastAPI の新旧ルーターと依存関係の取得方法に対応し、NilTest の上限を緩和。Support both eager and lazy router inclusion and allow NilTest 1.x from 1.2.1.
+- MIT ライセンス、非公開報告窓口、貢献ガイドを追加。Add the MIT license, private reporting and contributor guidance.
+
+## 0.3.0
 
 - 公開理由と応答モデルの任意監査、標準ガード別の拒否テスト候補、認可変更の前後比較、ルート単位の JSON 出力を追加しました。
 - Added optional public purpose and response model audits, suggested denial tests, access change details and route-scoped JSON via `audit --context METHOD PATH`.

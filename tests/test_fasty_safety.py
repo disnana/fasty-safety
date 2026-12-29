@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from enum import StrEnum
 import json
+from importlib.metadata import version
 from types import ModuleType
 from typing import Annotated
 
@@ -404,6 +405,15 @@ def test_registers_and_inspects_a_typed_request_and_response():
 
 
 def test_registration_is_atomic_and_invalidates_cached_openapi():
+    # The legacy FastAPI encoder checks v1 models via Pydantic's __fields__ shim.
+    if version("fastapi").startswith("0.121.") and version("pydantic").startswith("2.9."):
+        import warnings
+        from pydantic.warnings import PydanticDeprecatedSince20
+
+        warnings.filterwarnings(
+            "ignore", "The `__fields__` attribute is deprecated",
+            PydanticDeprecatedSince20, r"pydantic\.main$",
+        )
     class First(Endpoint):
         method = GET
         path = "/first"

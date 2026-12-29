@@ -2,7 +2,7 @@
 
 [Contents](index.md) · [日本語](../examples.md)
 
-Run these commands from the repository root after [installation](usage.md).
+Run these commands from the repository root after [setting up the examples](usage.md#examples-and-development).
 
 ## Inspect a registered design
 
