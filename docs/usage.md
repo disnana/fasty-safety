@@ -195,11 +195,12 @@ class AdminReport(Endpoint, method=GET, path="/admin/report"):
         require_permission(Permission.REPORT_READ, current_permissions=current_permissions),
     )
 
-
-@AdminReport.bind
-def get_admin_report() -> StatusResponse:
-    return StatusResponse(status="ok")
+    @staticmethod
+    def handler() -> StatusResponse:
+        return StatusResponse(status="ok")
 ```
+
+0.5 開発版では短い処理は静的な `handler` に直接書き、長い処理は `@AdminReport.bind` で外に分けられます。どちらも通常の関数の型を保ちます。IDE の定義ジャンプや mypy・Pyright の検査を重視する場合は、基底クラスと `method=GET, path=...` を明記します。動的な `GET("/...")` も引き続き利用できます。
 
 ロールと権限は認証済みの利用者についてサーバー側で取得します。NilTest では未認証、ロール不一致、権限不足、許可をそれぞれ確認できます。
 

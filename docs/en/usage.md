@@ -125,11 +125,12 @@ class AdminReport(Endpoint, method=GET, path="/admin/report"):
         require_permission(Permission.REPORT_READ, current_permissions=current_permissions),
     )
 
-
-@AdminReport.bind
-def get_admin_report() -> StatusResponse:
-    return StatusResponse(status="ok")
+    @staticmethod
+    def handler() -> StatusResponse:
+        return StatusResponse(status="ok")
 ```
+
+For the 0.5 development version, use a static `handler` for a short operation and `@AdminReport.bind` for a longer function. Both preserve normal Python signatures. A static base class with `method=GET, path=...` supports IDE navigation and checking with mypy and Pyright. The dynamic `GET("/...")` shorthand remains available at runtime.
 
 Resolve the authenticated caller's role and permissions on the server. Use NilTest to cover unauthenticated requests, a role mismatch, a missing permission, and a permitted request.
 

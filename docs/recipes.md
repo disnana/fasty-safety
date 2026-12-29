@@ -135,3 +135,33 @@ fasty-safety audit main:app --context GET /health --context GET /status
 [状態維持を必須にした場合](authorization-testing.md#denial-state)、`--json` は `state_review`、`--summary` と `--context` は `application.state_review` を読みます。項目がなければ設定は無効です。`behavior` が `passed` でも状態確認に失敗すれば終了コードは 1 です。判定はアプリ全体が対象で、`checked_count` は状態維持を確認できた観測数です。
 
 `problems` の `method`・`path`・`condition`・`case_name`（候補に対応するケースを特定できなければ null）から調査先を選びます。`missing_comparison` は比較を追加、`state_changed` は書き込みと比較範囲を調査、`unverified_denial` はテスト結果と HTTP 証拠を確認、`ambiguous_denial` はケース名の共有や同条件のガード重複を確認します。
+
+## 変更したルートの確認漏れを探す（0.5 開発版）
+
+[基準との比較](baseline.md) に `--summary` と NilTest ランナーを指定します。次の例では本人 ID が欠けたケースについて状態比較の記録を確認します。詳細は `--context POST /refresh` で取得できます。
+
+```json
+{
+  "method": "POST",
+  "path": "/refresh",
+  "kind": "changed",
+  "fields": ["observed_models"],
+  "next_tests": [
+    {
+      "condition": "missing_actor",
+      "case_name": "Ownership guard rejects an unresolved actor without changing the session",
+      "reason": "missing_comparison"
+    }
+  ]
+}
+```
+
+## 依存関数の入力元をたどる（0.5 開発版）
+
+```sh
+fasty-safety inspect main:app --compact
+```
+
+`dependencies` の整数を同じ出力の `dependency_catalog` の添字（0 始まり）としてたどります。同じ宣言を参照する箇所はすべて残します。参照の数から実行回数は判断できません。`--compact` を外すと入れ子の表示に戻ります。
+
+`input_sources` は各関数の直接の引数名と入力元（`body`・`query`・`path`・`header`・`cookie`・`request`・`connection`）を示し、値は記録しません。Request を受け取る関数が何を読むか、同じ依存から取り出した ID が同じ由来かまでは分かりません。[実リクエストと状態比較](authorization-testing.md)を併用してください。

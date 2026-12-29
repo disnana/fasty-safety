@@ -51,6 +51,24 @@ Pass the declared method and path to `--context`. Quote templates such as `'/pos
 
 `case_statuses` is null before a run. For a declared route it lists each required name and its statuses. An empty array means no matching execution. Inputs and response bodies are omitted.
 
-## Follow annotated models (0.5 development)
+## Upgrade from 0.4 to the 0.5 development version
 
-Keep the body and return type on the handler when you do not need a separate declaration. New exports keep FastAPI's registered types in `observed_models` for each method and path. An empty list means no matching FastAPI route. The CLI reports model name changes in `design_changes[].model_changes`, including generic arguments such as the item type of a list. This comparison does not inspect fields inside an unchanged class. Older baselines still compare declarations. Review a fresh export to start tracking registered models.
+Use a checkout of `main` for this preview. You can keep a handler's body and return types in its signature. Declare `request` and `response` separately when you need an independent contract.
+
+1. Run the old baseline first. A 0.4 file still checks the original declaration fields.
+2. Export to a new file with `fasty-safety export main:app --format json --check --output candidate.json`. Review the registered types and fields before replacing your baseline. Upgrade the CI reader before changing the file.
+3. Run `fasty-safety audit main:app --baseline candidate.json --summary`. An entry with `observed_models` in `fields` identifies a change in the registered contract. Read the differences in `model_delta`. Use `--context POST /users --verbose` instead of `--summary` to include full `model_changes`.
+
+For each endpoint, `observed_models` lists matching FastAPI routes. An empty list means no route matched. `request_fields` and `response_fields` describe nested Pydantic models by field name and type. Inputs include requiredness and direct Pydantic `min_length` and `max_length` constraints. Outputs include computed fields and omit fields marked `exclude=True`. Simple string aliases are supported. Default values, examples and Literal values are omitted. Review names before sharing a report.
+
+These are model declarations. Custom serializers, route-level include/exclude filters, complex aliases, other constraints and actual response contents require separate checks. A field order change can also produce a diff.
+
+### Choose the next test
+
+With `--baseline`, read `design_changes[].next_tests` in a summary, full report or route context. It lists missing, repeated, non-passing or unexecuted required cases for added and changed routes. Supply `--niltest` to see unmatched guard suggestions. Enable [state checks](authorization-testing.md#denial-state) to find missing state comparisons. Each task provides a reason and, where available, the case name and condition. A missing task list means no outstanding work was identified by these checks. It does not certify test coverage. Removed routes and description-only edits do not generate tasks. Baseline changes still fail CI until reviewed.
+
+### Why did the audit fail?
+
+On failure read `reasons` in `--json` or `application.reasons` in summaries and contexts. It lists `structure_failed`, `design_changed`, `behavior_failed`, `behavior_not_run` (runner required) and/or `state_review_failed`. An optional runner that did not run contributes no failure. An export's `audit.passed` and `audit.structure_passed` both refer to structure. Export does not run NilTest and reports `audit.behavior = "not_run"`.
+
+When only the name changes, `fields_equal: true` compares the recorded fields, not custom validation behavior. A null limit represents an unrecorded constraint. The first review after upgrading may surface a limit that was already present.

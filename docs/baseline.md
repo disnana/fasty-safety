@@ -51,6 +51,24 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 
 `case_statuses` は未実行なら `null`、実行時は必須ケース名ごとの結果配列です。空配列は該当名の実行がないことを示します。ケースの入力と応答本文は含みません。
 
-## 型注釈から登録したモデルを追う（0.5 開発版）
+## 0.4 から 0.5 開発版へ移行する
 
-独立した設計宣言が不要なら、リクエストと戻り値の型はハンドラーに一度だけ書けます。新しい設計出力の `observed_models` には、同じメソッドとパスで FastAPI が実際に登録した型が並びます。該当ルートがなければ空配列です。型名やリストの要素型が変わると `design_changes[].model_changes` に変更前後が出ます。同名クラス内部のフィールド変更は比較しません。旧版の基準では従来どおり宣言だけを比較します。登録型も追うには新しい出力をレビューして基準を更新します。
+開発版は GitHub の `main` で試せます。ハンドラーの引数と戻り値に型を書けば、登録された型を追跡できます。独立した設計と照合したい場合は `request` と `response` も宣言します。
+
+1. まず旧版の基準で監査します。0.4 の基準では従来の設計宣言だけを比較します。
+2. `fasty-safety export main:app --format json --check --output candidate.json` で別名保存します。登録型とフィールドをレビューし、CI の読み取り側を更新してから基準を切り替えます。
+3. `fasty-safety audit main:app --baseline candidate.json --summary` で変更ルートを選びます。`fields` に `observed_models` があれば、`model_delta` で個々の変更を確認します。変更前後の全体は `--summary` を `--context POST /users --verbose` などに置き換え、`model_changes` を読みます。
+
+各ルートの `observed_models` にはメソッドとパスが一致した FastAPI の登録内容が並びます。空配列は該当なしです。`request_fields` と `response_fields` では入れ子の Pydantic モデルも対象に、名前・型・単純な文字列の別名を記録します。入力は必須性とフィールドに直接指定した `min_length`・`max_length` も記録し、出力は計算フィールドを含め、`exclude=True` のフィールドを省きます。既定値・例・Literal の値は出力しません。外部共有時には名前も確認してください。
+
+比較対象はモデルの定義です。独自のシリアライザー、ルート側の出力絞り込み、複雑な別名、その他の制約や実際のレスポンスは別に確認してください。フィールドの順番だけの変更も差分になります。
+
+### 次のテストを選ぶ
+
+`--baseline` 実行時は概要・全体・ルート別 JSON の `design_changes[].next_tests` を読みます。追加・変更したルートの未実行、不足、重複、未成功のケースを示します。`--niltest` を指定するとガードの証拠不足も、[状態維持を必須にする](authorization-testing.md#denial-state)と比較漏れも追えます。各項目には理由と、特定できたケース名・条件が入ります。項目の省略は、この確認範囲で追加作業が見つからなかったことを示します。網羅性の保証はありません。削除や説明文だけの変更では候補を作りません。設計差分が残る限り CI は失敗します。
+
+### 指摘がないのに失敗した理由を読む
+
+失敗時は `--json` の `reasons`、概要・ルート別の `application.reasons` に該当する理由が並びます。構造は `structure_failed`、設計変更は `design_changed`、挙動の失敗は `behavior_failed`、必須の挙動テスト未実行は `behavior_not_run`、状態確認の失敗は `state_review_failed` です。任意テストの未実行は失敗理由に含みません。設計出力では `audit.passed` も `audit.structure_passed` も構造の判定です。NilTest は実行されず、`audit.behavior` は `not_run` です。
+
+モデル名変更時の `fields_equal: true` は記録した項目の一致を示します。独自の検証処理までは比較しません。制約値の null は記録なしを示します。移行直後には以前からあった制約が初めて差分に出る場合があります。

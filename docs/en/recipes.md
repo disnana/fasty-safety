@@ -135,3 +135,33 @@ Selecting two or more distinct routes produces one shared `application` verdict 
 With [state checks enabled](authorization-testing.md#denial-state), read `state_review` in `--json` or `application.state_review` in `--summary` and `--context`. An absent field means the option is off. A failed check sets the overall exit code to 1 even if `behavior` is `passed`. The review covers the whole application. `checked_count` counts verified observations, not cases.
 
 Use each problem's `method`, `path`, `condition` and `case_name` (null for an unmatched suggestion). For `missing_comparison`, add the comparison. For `state_changed`, inspect the write and the snapshot. For `unverified_denial`, verify the case and its HTTP evidence. For `ambiguous_denial`, check for shared case names or multiple matching guards.
+
+## Find missing evidence on a changed route (0.5 preview)
+
+Run [a baseline comparison](baseline.md) with `--summary` and your NilTest runner. If you see the following task, inspect the missing actor case and add a comparison of the protected state. Look up the route with `--context POST /refresh`.
+
+```json
+{
+  "method": "POST",
+  "path": "/refresh",
+  "kind": "changed",
+  "fields": ["observed_models"],
+  "next_tests": [
+    {
+      "condition": "missing_actor",
+      "case_name": "Ownership guard rejects an unresolved actor without changing the session",
+      "reason": "missing_comparison"
+    }
+  ]
+}
+```
+
+## Trace dependency inputs (0.5 preview)
+
+```sh
+fasty-safety inspect main:app --compact
+```
+
+Follow each integer in `dependencies` to the zero-based `dependency_catalog` in this output. Repeated references preserve each edge. They describe declarations and cannot establish execution counts. Omit `--compact` for nested objects.
+
+Read `input_sources` for direct parameter names and locations (`body`, `query`, `path`, `header`, `cookie`, `request`, `connection`). The report excludes parameter values. Injection of a Request object does not reveal which headers the code reads. Two IDs returned by one dependency may come from different sources. Use [request and state tests](authorization-testing.md) to check the behavior.
