@@ -92,7 +92,9 @@ Use `Auth.REQUIRED` and an authentication dependency on protected routes. Put sh
 
 See [authorization guards](guards.md) for roles, permissions and ownership, and [examples](examples.md) to run them. For IDE completion and mypy, prefer class keywords over a dynamic base such as `GET("/health")`.
 
-With `class Health(Endpoint, method=GET, path="/health"):`, the HTTP method and path are visible on the class line. Keep access rules such as `auth` and `checks` near the top of the body, followed by the purpose and the request and response models. This layout works across editor color themes.
+With `class Health(Endpoint, method=GET, path="/health"):`, the HTTP method and path are visible on the class line. Keep access rules such as `auth` and `checks` near the top of the body so readers can find them quickly.
+
+Start auditing existing apps with their FastAPI decorators and type annotations in place. When a route needs an independent contract, setting `request` in its declaration lets fasty-safety compare it with the handler's input type.
 
 ## Audit on startup or in pytest
 
