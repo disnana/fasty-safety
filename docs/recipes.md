@@ -81,3 +81,9 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 ```
 
 設計、ハンドラー名、依存関係、拒否テスト候補を JSON にまとめます。[差分とテスト結果も含める](baseline.md)
+
+エージェントに渡す前に、目的・説明・ケース名といった自由記述欄を確認してください。必要なルートの JSON を渡し、次のように依頼できます。
+
+> `context.declaration` と `context.routes` を比べ、根拠としてフィールド名を挙げてください。構造監査の指摘、実行済みのテスト、未実行のテスト候補を区別してください。追加するテストは、利用者の条件と確認したい結果を示してください。
+
+`application` はアプリ全体の判定です。対象ルートの `findings` が空でも、アプリ全体に指摘が残ることがあります。`case_statuses` が `null` の場合は挙動を未検証として扱います。

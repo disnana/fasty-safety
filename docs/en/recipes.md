@@ -81,3 +81,9 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 ```
 
 This returns JSON with the declaration, handler name, dependencies and suggested denial tests. [Include changes and test results](baseline.md)
+
+Before sharing, review free-text fields such as route descriptions and test names. Give the assistant the JSON for the route you want to review and ask:
+
+> Compare `context.declaration` with `context.routes` and cite the fields you used. Distinguish structural findings, executed tests, and suggested cases. For each additional test, state the caller's access conditions and the expected outcome.
+
+The `application` verdict covers the whole app. An empty `findings` list for the selected route can coexist with other application findings. Treat `case_statuses: null` as untested behavior.

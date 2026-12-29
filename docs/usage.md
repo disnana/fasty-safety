@@ -155,6 +155,8 @@ assert report.passed, report.summary()
 
 作業環境の Python インタープリターにパッケージをインストールし、PyCharm などの IDE で同じインタープリターを選択します。配布パッケージには PEP 561 の `py.typed` を同梱しています。
 
+`class Health(Endpoint, method=GET, path="/health"):` と書くと、宣言を開いたときにメソッドとパスが同じ行で見えます。クラス本体は `auth` や `checks`、目的、入出力の順に揃えると、配色テーマが違っても認可条件を見つけやすくなります。
+
 - `Endpoint` と `Config` を継承すると、宣言できるクラス属性と値の型を参照できます。HTTP メソッドは `GET` などの定数、認証・モード・指摘 ID はそれぞれの Enum が補完候補になります。
 - `@Endpoint.bind` は元の関数を返し、引数と戻り値の型を保ちます。`request` で Pydantic モデルを指定するときは、ハンドラー引数にも同じ型を付けます。
 - `inspect(app)` と `audit(app)` の結果は型付きオブジェクトとして参照できます。`to_dict()` では `routes` や `findings` などのキーを型検査できます。

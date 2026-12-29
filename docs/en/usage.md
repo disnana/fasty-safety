@@ -92,6 +92,8 @@ Use `Auth.REQUIRED` and an authentication dependency on protected routes. Put sh
 
 See [authorization guards](guards.md) for roles, permissions and ownership, and [examples](examples.md) to run them. For IDE completion and mypy, prefer class keywords over a dynamic base such as `GET("/health")`.
 
+With `class Health(Endpoint, method=GET, path="/health"):`, the HTTP method and path are visible on the class line. Keep access rules such as `auth` and `checks` near the top of the body, followed by the purpose and the request and response models. This layout works across editor color themes.
+
 ## Audit on startup or in pytest
 
 ```python
