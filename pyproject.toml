@@ -26,7 +26,7 @@ test = [
     "pytest>=8",
     "httpx>=0.28,<1",  # TestClient on minimum supported Starlette.
     "httpx2>=2.18.3,<3",  # TestClient on newer Starlette.
-    "mypy>=1.19,<2",
+    "mypy>=1.19,<3",
     "niltest>=1.2.1,<2",
     "uvicorn>=0.30,<1",  # Type-check and run the example app.
 ]
