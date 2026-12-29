@@ -4,7 +4,7 @@
 
 ## Installation
 
-Use a Python 3.11+ virtual environment. We recommend the [stable PyPI release](https://pypi.org/project/fasty-safety/) for most projects. Version 0.3.0 requires `fastapi>=0.136.1,<0.137`.
+Use a Python 3.11+ virtual environment. We recommend the [stable PyPI release](https://pypi.org/project/fasty-safety/) for most projects. Version 0.4.0 requires `fastapi>=0.121,<1` and `pydantic>=2.9,<3`.
 
 ```sh
 python -m pip install fasty-safety
@@ -18,7 +18,7 @@ python -m pip install "fasty-safety[niltest,pytest]"
 
 ### Development version from GitHub
 
-To try the wider compatibility range in the upcoming 0.3.1 release, install with Git. This version requires `fastapi>=0.121,<1` and `pydantic>=2.9,<3`. Replace `main` with a reviewed commit SHA for reproducible CI builds.
+Install from Git to try changes on the main branch. Replace `main` with a reviewed commit SHA for reproducible CI builds.
 
 ```sh
 python -m pip install "git+https://github.com/disnana/fasty-safety.git@main"

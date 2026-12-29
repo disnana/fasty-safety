@@ -27,7 +27,7 @@ The summary lists declared authorization guards by route. Test authors can share
 
 [開発レシピ](https://disnana.github.io/fasty-safety/recipes.html) · [Development recipes](https://disnana.github.io/fasty-safety/en/recipes.html)
 
-## Changes in 0.3.1 / 0.3.1 の変更点
+## Changes in 0.4.0 / 0.4.0 の変更点
 
 - FastAPI support expands to `>=0.121,<1`. Inspection and audits account for nested routers, their prefixes, and inherited dependencies across the old and new router implementations.
 - NilTest support expands to `>=1.2.1,<2`. CI now installs the built wheel and exercises its pytest plugin and NilTest integration.
@@ -38,6 +38,13 @@ The summary lists declared authorization guards by route. Test authors can share
 - NilTest の依存条件を `>=1.2.1,<2` に拡大。CI で配布用 wheel をインストールし、pytest と NilTest の連携を検証します。
 - MIT ライセンス、日英の貢献ガイド、非公開のセキュリティ報告窓口を追加しました。
 - `audit --summary` の簡潔な JSON で、CI や AI が詳細を調べる指摘やルートを選べます。
+
+- Link suggested denial tests to observed results with `suggestion_review`. Distinguish input rejection (422) from authentication or authorization denial (401/403).
+- Set `Config.require_unchanged_on_denial = True` to fail CI when a required state comparison is missing or reports a change. The test selects the protected data and records the comparison.
+- `suggestion_review` で拒否テスト候補と観測結果を照合し、入力検証の 422 と認証・認可の 401・403 を区別できます。
+- `Config.require_unchanged_on_denial = True` を設定すると、拒否後の状態比較が欠けている場合や変化が報告された場合に CI が失敗します。比較対象と結果はテストが提供します。
+
+[実行例 / Runnable example](https://github.com/disnana/fasty-safety/blob/v0.4.0/docs/examples/denial_state.py) · [設定方法](https://disnana.github.io/fasty-safety/authorization-testing.html#denial-state) · [Setup](https://disnana.github.io/fasty-safety/en/authorization-testing.html#denial-state)
 
 ## Install / インストール
 

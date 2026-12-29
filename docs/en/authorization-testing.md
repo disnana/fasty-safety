@@ -92,3 +92,9 @@ Use this opt-in setting with the CLI or pytest config above. It requires a NilTe
 - A custom case without evidence does not identify itself as a denial. Record it explicitly. The runner supplies the comparison and chooses the data. The audit does not inspect the database.
 
 Read [the JSON verdict](recipes.md#state-review) or [the trial app results](validation.md).
+
+Run the [revision example](../examples/denial_state.py) from the repository root with `NILTEST_MODE=test`. Only the admin can increment the revision. Expect three passing cases and `state_review.checked_count` of 2.
+
+```sh
+fasty-safety audit docs.examples.denial_state:app --config docs.examples.denial_state:CIConfig --niltest docs.examples.denial_state:run_cases --json
+```

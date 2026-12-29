@@ -6,7 +6,7 @@ FastAPI アプリのルートと依存関係を調べ、Python で宣言した�
 
 ## インストール
 
-Python 3.11 以上の仮想環境で、通常は [PyPI の安定版](https://pypi.org/project/fasty-safety/) を使います。0.3.0 の依存条件は `fastapi>=0.136.1,<0.137` です。
+Python 3.11 以上の仮想環境で、通常は [PyPI の安定版](https://pypi.org/project/fasty-safety/) を使います。0.4.0 の依存条件は `fastapi>=0.121,<1`、`pydantic>=2.9,<3` です。
 
 ```sh
 python -m pip install fasty-safety
@@ -20,7 +20,7 @@ python -m pip install "fasty-safety[niltest,pytest]"
 
 ### GitHub の開発版
 
-FastAPI の対応範囲を広げた 0.3.1 の変更を試す場合は、Git が使える環境で次を実行します。依存条件は `fastapi>=0.121,<1`、`pydantic>=2.9,<3` です。CI で固定する場合は `main` を確認済みのコミット SHA に置き換えてください。
+開発中の変更を試す場合は Git が使える環境で次を実行します。CI で固定する場合は `main` を確認済みのコミット SHA に置き換えてください。
 
 ```sh
 python -m pip install "git+https://github.com/disnana/fasty-safety.git@main"

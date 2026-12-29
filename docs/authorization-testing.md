@@ -96,3 +96,9 @@ class CIConfig(Config):
 - 任意名の独自ケースは記録がないと拒否と特定できません。明示的に記録してください。比較範囲と結果はテストが提供します。監査側で DB を直接検査する機能はありません。
 
 [JSON の読み方](recipes.md#state-review) · [試験アプリの検証例](validation.md)
+
+リポジトリ直下で `NILTEST_MODE=test` を設定し、[版番号を更新する例](examples/denial_state.py) を実行します。管理者だけが更新でき、3 ケースが成功し、拒否後の比較は `state_review.checked_count` が 2 になります。
+
+```sh
+fasty-safety audit docs.examples.denial_state:app --config docs.examples.denial_state:CIConfig --niltest docs.examples.denial_state:run_cases --json
+```
