@@ -142,6 +142,31 @@ def test_reviewed_baseline_reports_changes_separately_from_test_results(tmp_path
         assert error.value.code == 2
 
 
+def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    args = ["audit", f"{EXAMPLE}:app", "--context", "get", "/admin/report"]
+    assert main([*args, "--niltest", f"{EXAMPLE}:run_authorization_cases"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["application"]["behavior"] == "passed"
+    context = result["context"]
+    assert context["routes"][0]["handler"].endswith(".report")
+    assert context["declaration"]["checks"][0]["required_role"] == "admin"
+    assert list(context["case_statuses"].values()) == [["passed"]] * 4
+
+    baseline = tmp_path / "other.json"
+    document = json.loads(export_design(app, format="json"))
+    document["endpoints"].append({**document["endpoints"][0], "path": "/other"})
+    baseline.write_text(json.dumps(document), encoding="utf-8")
+    assert main([*args, "--baseline", str(baseline)]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["application"]["change_count"] == 1
+    assert result["design_changes"] == [] and result["context"]["case_statuses"] is None
+    assert "/other" not in json.dumps(result)
+    with pytest.raises(SystemExit) as error:
+        main([*args[:-1], "/missing"])
+    assert error.value.code == 2
+
+
 def test_pytest_plugin_runs_audit_as_an_item(tmp_path):
     root = Path(__file__).resolve().parents[1]
     command = [

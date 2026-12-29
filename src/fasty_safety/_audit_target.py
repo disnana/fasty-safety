@@ -7,10 +7,12 @@ from typing import Literal, NotRequired, TypedDict, cast
 from fastapi import FastAPI
 
 from ._baseline import DesignChange, compare_design
+from ._design_document import EndpointDeclaration, endpoint_document
 from ._i18n import Language, LanguageSetting, translate
 from ._registry import registered_design
 from .audit import AuditData, AuditReport, audit
-from .design import Config, Design
+from .design import Config, Design, endpoint_specs
+from .inspection import RouteData, inspect
 
 
 class NilTestAuditData(TypedDict):
@@ -25,6 +27,7 @@ class NilTestAudit:
     passed_cases: int
     failed_cases: int
     problems: tuple[str, ...]
+    case_statuses: dict[str, list[str]]
 
     @property
     def passed(self) -> bool:
@@ -35,6 +38,14 @@ class NilTestAudit:
             "passed": self.passed, "passed_cases": self.passed_cases,
             "failed_cases": self.failed_cases, "problems": self.problems,
         }
+
+
+class RouteContext(TypedDict):
+    method: str
+    path: str
+    declaration: EndpointDeclaration | None
+    routes: tuple[RouteData, ...]
+    case_statuses: dict[str, list[str]] | None
 
 
 class TargetAuditData(AuditData):
@@ -51,6 +62,28 @@ class TargetAudit:
     niltest: NilTestAudit | None = None
     behavior_required: bool = False
     design_changes: list[DesignChange] | None = None
+    context: RouteContext | None = None
+
+    def context_data(self) -> dict[str, object]:
+        """Scope the details while preserving the whole-application verdict."""
+        assert self.context is not None
+        method, path = self.context["method"], self.context["path"]
+        data: dict[str, object] = {
+            "schema_version": 1,
+            "application": {
+                "passed": self.passed, "structure_passed": self.structure.passed,
+                "behavior": self.behavior, "behavior_required": self.behavior_required,
+                "finding_count": len(self.structure.findings),
+                "change_count": len(self.design_changes) if self.design_changes is not None else None,
+            },
+            "context": self.context,
+            "findings": [item for item in self.structure.to_dict()["findings"]
+                         if item["location"] == f"{method} {path}"],
+        }
+        if self.design_changes is not None:
+            data["design_changes"] = [item for item in self.design_changes
+                                      if (item["method"], item["path"]) == (method, path)]
+        return data
 
     @property
     def passed(self) -> bool:
@@ -152,6 +185,7 @@ def audit_target(
     app_target: str, *, design_target: str | None = None,
     config_target: str | None = None, niltest_target: str | None = None,
     language: LanguageSetting | None = None, baseline: Path | None = None,
+    route_key: tuple[str, str] | None = None,
 ) -> TargetAudit:
     app = load_app(app_target)
     design: Design | None = registered_design(app)
@@ -168,12 +202,31 @@ def audit_target(
         if design is None:
             raise ValueError("Baseline comparison requires an explicit or registered design")
         changes = compare_design(design, baseline)
+    context: RouteContext | None = None
+    if route_key:
+        method, path = route_key
+        spec = endpoint_specs(design).get(route_key) if design is not None else None
+        routes = inspect(app, route_key=route_key).to_dict()["routes"]
+        if not routes and not spec and not any(
+            (item["method"], item["path"]) == route_key for item in changes or ()
+        ):
+            raise ValueError(f"Unknown route: {method} {path}")
+        context = {
+            "method": method, "path": path, "routes": routes, "case_statuses": None,
+            "declaration": endpoint_document(spec) if spec else None,
+        }
     structure = audit(app, design=design, config=config, language=language)
     niltest = None
     if niltest_target is not None:
         assert design is not None
         niltest = _run_niltest(app, design, niltest_target, structure.language)
-    return TargetAudit(structure, niltest, behavior_required=config.require_behavior_tests, design_changes=changes)
+        if context is not None and context["declaration"] is not None:
+            context["case_statuses"] = {
+                name: niltest.case_statuses.get(name, [])
+                for name in context["declaration"]["required_authorization_cases"]
+            }
+    return TargetAudit(structure, niltest, behavior_required=config.require_behavior_tests,
+                       design_changes=changes, context=context)
 
 
 def _run_niltest(app: FastAPI, design: Design, target: str, language: Language) -> NilTestAudit:
@@ -197,4 +250,8 @@ def _run_niltest(app: FastAPI, design: Design, target: str, language: Language) 
         problems = tuple(str(error).splitlines())
     else:
         problems = ()
-    return NilTestAudit(result.passed, result.failed, problems)
+    statuses: dict[str, list[str]] = {}
+    for scenario in result.scenarios:
+        for case in scenario.cases:
+            statuses.setdefault(case.name, []).append(case.status)
+    return NilTestAudit(result.passed, result.failed, problems, statuses)

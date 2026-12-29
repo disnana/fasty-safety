@@ -218,11 +218,15 @@ def has_host_restriction(app: FastAPI) -> bool:
     return False
 
 
-def inspect(app: FastAPI) -> AppInfo:
+def inspect(app: FastAPI, *, route_key: tuple[str, str] | None = None) -> AppInfo:
     if not isinstance(app, FastAPI):
         raise TypeError("Expected a FastAPI application")
     routes = []
     for order, route in enumerate(app.routes):
+        if route_key is not None:
+            method, path = route_key
+            if getattr(route, "path", None) != path or method not in (getattr(route, "methods", None) or ()):
+                continue
         api_route = route if isinstance(route, APIRoute) else None
         builtin = is_builtin_route(route)
         handler = getattr(route, "endpoint", None)
