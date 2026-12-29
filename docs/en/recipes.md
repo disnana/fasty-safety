@@ -78,6 +78,8 @@ The bundled app reports `SEC015` on `/ping` and `/status`. Document public acces
 
 Start with `--summary` to obtain the application verdict, finding IDs and locations, and an index of any design changes. Select a route and use `--context` for its details.
 
+`context.dependency_sources` lists the endpoint design’s dependencies and guards in registration order. Each row gives the declaring class, attribute, and whether the declaration was inherited. In the report example, the endpoint inherits authentication and the role check and declares its own permission check. Use `context.routes[].dependencies` to see FastAPI’s registered dependency tree.
+
 Use `routes` to select targets even when there are no findings. Each registered HTTP route includes its `method`, `path`, declared `auth`, and `guards`. Filter for `auth == "required"` and a nonempty `guards` list to find routes with declared authorization checks. A route without a declaration has `auth: null`.
 
 ```sh

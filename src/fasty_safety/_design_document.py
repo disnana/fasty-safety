@@ -25,6 +25,13 @@ class DependencyDeclaration(TypedDict):
     owner_id_source: NotRequired[str]
 
 
+class DependencySource(TypedDict):
+    declared_by: str
+    inherited: bool
+    attribute: str
+    dependency: DependencyDeclaration
+
+
 class AuthorizationDeclaration(TypedDict):
     declared_by: str
     kind: str
@@ -135,6 +142,18 @@ def _authorization_document(declaration: type[Endpoint]) -> list[AuthorizationDe
                     if guard is not None else None,
                 })
     return records
+
+
+def dependency_sources(spec: EndpointSpec) -> list[DependencySource]:
+    return [
+        {
+            "declared_by": _name(item.declared_by),
+            "inherited": item.declared_by is not spec.declaration,
+            "attribute": item.attribute,
+            "dependency": _dependency_document(item.dependency),
+        }
+        for item in spec.dependency_sources
+    ]
 
 
 def endpoint_document(spec: EndpointSpec) -> EndpointDeclaration:

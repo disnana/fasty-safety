@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
 from ._baseline import DesignChange, TestTask, _compare_specs
-from ._design_document import EndpointDeclaration, GuardScenario, endpoint_document
+from ._design_document import DependencySource, EndpointDeclaration, GuardScenario, dependency_sources, endpoint_document
 from ._evidence import AuthorizationEvidence, capture_authorization_evidence
 from ._i18n import Language, LanguageSetting, translate
 from ._registry import registered_design
@@ -61,6 +61,7 @@ class RouteContext(TypedDict):
     method: str
     path: str
     declaration: EndpointDeclaration | None
+    dependency_sources: list[DependencySource]
     routes: tuple[RouteData, ...]
     case_statuses: dict[str, list[str]] | None
     case_review: CaseReview | None
@@ -498,6 +499,7 @@ def _route_contexts(
             "method": method, "path": path, "routes": tuple(routes),
             "case_statuses": None, "case_review": None, "case_evidence": None,
             "declaration": declaration,
+            "dependency_sources": dependency_sources(spec) if spec is not None else [],
             "suggestion_review": _review_suggestions(declaration.get("suggested_cases", []), {}, {})
             if declaration is not None else [],
         })

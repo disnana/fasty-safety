@@ -161,6 +161,16 @@ def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch,
     context = result["context"]
     assert context["routes"][0]["handler"].endswith(".report")
     assert context["declaration"]["checks"][0]["required_role"] == "admin"
+    authentication, role, permission = context["dependency_sources"]
+    assert authentication["attribute"] == "dependencies"
+    assert authentication["dependency"]["callable"].endswith(".authenticate")
+    assert authentication["inherited"]
+    assert role["attribute"] == "checks" and role["inherited"]
+    assert role["declared_by"].endswith(".AdminEndpoint")
+    assert role["dependency"]["required_role"] == "admin"
+    assert permission["attribute"] == "checks" and not permission["inherited"]
+    assert permission["declared_by"].endswith(".AdminReport")
+    assert permission["dependency"]["required_permission"] == "report:read"
     assert list(context["case_statuses"].values()) == [["passed"]] * 4
     assert context["case_review"] == {"missing": [], "repeated": [], "not_passed": []}
     assert context["case_evidence"] == {}

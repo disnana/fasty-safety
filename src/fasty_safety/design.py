@@ -182,6 +182,13 @@ def _items(value: object, scalar_types: type | tuple[type, ...]) -> tuple[object
 
 
 @dataclass(frozen=True)
+class DeclaredDependency:
+    dependency: Depends
+    declared_by: type[Endpoint]
+    attribute: str
+
+
+@dataclass(frozen=True)
 class EndpointSpec:
     declaration: type[Endpoint]
     method: str
@@ -191,6 +198,7 @@ class EndpointSpec:
     unmapped: tuple[str, ...]
     authorization_cases: tuple[str, ...]
     auth_conflict: bool
+    dependency_sources: tuple[DeclaredDependency, ...]
 
     @property
     def key(self) -> tuple[str, str]:
@@ -257,7 +265,10 @@ def endpoint_specs(design: Design) -> EndpointSpecs:
         conflict = declaration.auth is not Auth.REQUIRED and any(
             base.__dict__.get("auth") is Auth.REQUIRED for base in bases
         )
-        spec = EndpointSpec(declaration, method, path, dependencies, checks, unmapped, cases, conflict)
+        spec = EndpointSpec(
+            declaration, method, path, tuple(item.dependency for item in dependencies),
+            tuple(item.dependency for item in checks), unmapped, cases, conflict, dependencies + checks,
+        )
         if spec.key in specs:
             raise ValueError(f"Duplicate endpoint design: {method} {path}")
         specs[spec.key] = spec
@@ -272,19 +283,19 @@ def _as_dependency(value: object, label: str) -> Depends:
     raise TypeError(f"{label} must specify a callable dependency")
 
 
-def _dependencies(bases: list[type], name: str) -> tuple[Depends, ...]:
-    dependencies: list[Depends] = []
+def _dependencies(bases: list[type[Endpoint]], name: str) -> tuple[DeclaredDependency, ...]:
+    dependencies: list[DeclaredDependency] = []
     for base in bases:
         declared = base.__dict__.get(name, ())
         values = (declared,) if callable(declared) else _items(declared, Depends)
         for value in values:
             dependency = _as_dependency(value, f"{base.__name__}.{name}")
-            if dependency not in dependencies:
-                dependencies.append(dependency)
+            if not any(item.dependency == dependency for item in dependencies):
+                dependencies.append(DeclaredDependency(dependency, base, name))
     return tuple(dependencies)
 
 
-def _authorization(bases: list[type]) -> tuple[tuple[Depends, ...], tuple[str, ...]]:
+def _authorization(bases: list[type[Endpoint]]) -> tuple[tuple[DeclaredDependency, ...], tuple[str, ...]]:
     checks = list(_dependencies(bases, "checks"))
     unmapped: dict[str, None] = {}
     for base in bases:
@@ -302,8 +313,8 @@ def _authorization(bases: list[type]) -> tuple[tuple[Depends, ...], tuple[str, .
                 unmapped[name] = None
             if guard is not None:
                 dependency = _as_dependency(guard, f"{base.__name__}.authorization.{name}")
-                if dependency not in checks:
-                    checks.append(dependency)
+                if not any(item.dependency == dependency for item in checks):
+                    checks.append(DeclaredDependency(dependency, base, f"authorization.{name}"))
     return tuple(checks), tuple(unmapped)
 
 
