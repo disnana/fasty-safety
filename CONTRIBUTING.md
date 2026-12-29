@@ -33,3 +33,7 @@ When bumping the version, add a changelog entry and update the version heading a
 GitHub Release には、その版のノート、前回の公開コミットからの比較リンク、CI 実行へのリンク、貢献への謝辞を添えます。タグは公開用 CI のコミットに付け、Release に添付する wheel と sdist は同じ実行の `distributions` から取得します。
 
 Include the release notes, a comparison from the prior published commit, a link to the publishing run, and contributor credits. Tag that run's source commit and attach its wheel and sdist from the `distributions` artifact. Verify both files with `gh attestation verify <file> --repo disnana/fasty-safety`.
+
+`main` の CI で `publish=true` を選ぶと PyPI への公開後に GitHub Release を作成します。変更履歴は `## 0.5.0` のように版番号のみの見出しにします。前回タグからの GitHub 上のコミット著者、マージコミットが範囲内の PR とその終了対象 Issue を集計します。来歴・PyPI・下書きの SHA-256 が一致しなければ GitHub Release の公開を止めます。PyPI への公開は取り消されません。失敗時は既存の下書きとタグを確認し、失敗したジョブだけを再実行してください。
+
+Dispatch CI on `main` with `publish=true` to publish to PyPI followed by GitHub Releases. Use an exact version heading such as `## 0.5.0` in the changelog. Credits cover linked commit authors and merged PR authors. Issue links come from those PRs' closing references. A verification failure blocks GitHub publication only. Inspect existing drafts and tags before retrying the failed job.
