@@ -6,6 +6,8 @@
 
 [Development recipes](recipes.md) · [Run the examples](examples.md) · [Review changes in CI](baseline.md)
 
+[What you can do](overview.md)
+
 ## Find a task
 
 | Goal | Instructions and code | What to check |

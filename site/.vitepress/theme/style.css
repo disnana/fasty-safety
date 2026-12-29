@@ -37,7 +37,22 @@
 }
 .VPHome .VPHero .text { font-size: clamp(26px, 4vw, 42px); line-height: 1.35; text-wrap: balance; }
 .VPHome .VPHero .tagline { font-size: 18px; line-height: 1.7; }
-.VPHome .vp-doc { max-width: 920px; margin: auto; padding: 0 24px 48px; }
+/* Keep VitePress's responsive home gutters and feature grid on the same edges. */
+.VPHome .vp-doc { padding-bottom: 48px; }
+.VPHome .vp-doc table { display: table; width: 100%; table-layout: fixed; }
+.VPHome .vp-doc :is(td, th) { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 960px) {
+  .VPHome .VPHero .image-container { justify-content: flex-end; }
+  .VPHome .vp-doc ul { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 36px; }
+  .VPHome .vp-doc li + li { margin-top: 0; }
+}
+@media (max-width: 639px) {
+  .VPHome .vp-doc table, .VPHome .vp-doc tbody, .VPHome .vp-doc td { display: block; }
+  .VPHome .vp-doc thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .VPHome .vp-doc tr { display: grid; gap: 6px; padding: 12px; }
+  .VPHome .vp-doc td { padding: 0; border: 0; }
+  .VPHome .vp-doc td:first-child { font-weight: 600; }
+}
 .VPHome .VPHero .image { margin: 0; order: 2; min-width: 0; }
 .VPHome .VPHero .image-container { transform: none; width: 100%; height: auto; }
 .VPHome .VPHero .image, .VPHome .VPHero .image-container { align-items: center; }

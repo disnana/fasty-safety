@@ -14,7 +14,7 @@ function home(en) {
       tagline: text('共通の認証をクラスにまとめ、ルートごとの権限と実際の応答を確認できます。', 'Share authentication across routes and check access rules against real responses.'),
       actions: [
         { theme: 'brand', text: text('使い始める', 'Get started'), link: base + 'usage' },
-        { theme: 'alt', text: text('開発レシピ', 'Find a task'), link: base + 'recipes' },
+        { theme: 'alt', text: text('何ができる？', 'What can I do?'), link: base + 'overview' },
       ],
     },
     features: [

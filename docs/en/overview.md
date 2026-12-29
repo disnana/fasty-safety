@@ -1,15 +1,33 @@
-# What you can do
+# What you can do with fasty-safety
 
-[Contents](index.md) · [日本語](../overview.md)
+[Home](index.md) · [日本語](../overview.md)
 
-Use fasty-safety when taking over a FastAPI app, reviewing access rules, adding routes, or keeping authorization cases in CI.
+Start with the question you need to answer. For a first run, [install the package](usage.md) and run `fasty-safety inspect main:app` from the project directory.
 
-| Situation | What you can verify or do |
+## Understand an existing app
+
+| Question | Where to start |
 | --- | --- |
-| Take over an existing app | See which paths are registered and which dependencies and models they use. |
-| Review authentication requirements | Mark routes as public or protected and check that their declared dependencies are registered. |
-| Add a route | Declare its method, path, and authentication once and share that declaration between registration and auditing. |
-| Share the design | Read it as a Markdown review document or compare routes and required cases using JSON. |
-| Catch authorization regressions | Send real requests to verify that cross-account access is denied and that logout revokes a session. |
+| Which routes, dependencies and models are registered? | [Inspect an app](usage.md) |
+| Which routes lack a design or differ from it? | [Run an audit](usage.md) · [Look up a finding](features.md) |
+| What changed since the last review? | [Export JSON and compare a baseline](baseline.md) |
 
-The [trial application](validation.md) shows these checks in a session-based service. See [how it works](architecture.md) for what each check establishes and [features](features.md) for the available APIs.
+## Write a route
+
+| Goal | Guide or example |
+| --- | --- |
+| Declare a URL and share authentication across endpoints | [Development recipes](recipes.md) |
+| Keep typed handlers separate from access rules | [Examples using `.bind`](examples.md) |
+| Restrict an action by role, permission or ownership | [Authorization guards](guards.md) |
+| Check the design at startup | [Startup audit](usage.md) · [How it works](architecture.md) |
+
+## Verify behavior in CI
+
+| Goal | Guide or example |
+| --- | --- |
+| Check who receives 401, 403 and 200 | [NilTest with pytest](authorization-testing.md) |
+| Require protected state to stay unchanged on denial | [Revision test](authorization-testing.md#denial-state) |
+| Check account isolation and concurrent refresh | [Trial application](validation.md) |
+| Give an AI assistant focused JSON and identify missing tests | [Select routes](recipes.md#ai-review) · [Read state evidence](recipes.md#state-review) |
+
+A structural audit compares declarations with registered routes. A request test verifies the cases and state that your test actually observes.
