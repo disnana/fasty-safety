@@ -91,6 +91,7 @@ class Config:
     language: ClassVar[LanguageSetting] = Language.AUTO
     require_behavior_tests: ClassVar[bool] = False
     require_unchanged_on_denial: ClassVar[bool] = False
+    require_guard_evidence: ClassVar[bool] = False
     strict_ignores: ClassVar[bool] = False
     require_public_purpose: ClassVar[bool] = False
     require_response_model: ClassVar[bool] = False

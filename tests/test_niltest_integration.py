@@ -229,6 +229,38 @@ def test_route_context_links_observed_guard_condition_to_a_passing_case(monkeypa
     assert [review["status"] for review in report["guard_review"]] == ["unverified", "unverified"]
 
 
+@pytest.mark.parametrize(
+    ("runner", "expected_behavior", "exit_code", "reason"),
+    [
+        ("run_guard_evidence", "passed", 0, None),
+        ("run_authorization_cases", "passed", 1, "missing_matching_guard_denial"),
+        (None, "not_run", 1, "niltest_not_run"),
+    ],
+)
+def test_required_guard_evidence_controls_audit_exit(monkeypatch, capsys, runner, expected_behavior, exit_code, reason):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    args = ["audit", f"{EXAMPLE}:app", "--config", f"{EXAMPLE}:GuardEvidenceConfig"]
+    if runner:
+        args.extend(["--niltest", f"{EXAMPLE}:{runner}"])
+    for mode in ("--json", "--summary", "--context"):
+        detail = [mode, "GET", "/admin/report"] if mode == "--context" else [mode]
+        assert main([*args, *detail]) == exit_code
+        data = json.loads(capsys.readouterr().out)
+        verdict = data if mode == "--json" else data["application"]
+        assert verdict["structure_passed"] is True
+        assert verdict["behavior"] == expected_behavior
+        report = verdict["guard_evidence_review"]
+        assert report["required_count"] == 2
+        assert report["verified_count"] == (0 if reason else 2)
+        assert report["passed"] is (not reason)
+        expected = [
+            {"method": "GET", "path": "/admin/report", "condition_id": condition, "reason": reason}
+            for condition in ("check-1/different_role", "check-2/missing_permission")
+        ] if reason else []
+        assert report["problems"] == expected
+        assert ("guard_evidence_failed" in verdict.get("reasons", [])) is bool(reason)
+
+
 def test_batch_context_runs_niltest_once_and_keeps_removed_routes(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(_config, "_MODE", "test")
     baseline = tmp_path / "reviewed.json"

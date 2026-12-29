@@ -121,4 +121,21 @@ record_authorization_evidence(
 
 `audit --niltest module:runner --context GET /admin/report` の JSON で `context.guard_review` を読みます。ルート内の `condition_id` は `check-1/different_role` のような識別子です。同じルートの `dependency_sources[].guard_id` がガードの宣言元を示し、`case_evidence` のケースごとの `guard_decisions` が実行時の拒否を示します。ガードの並びが変わると番号も変わるため、実行間ではメソッド、パステンプレート、現在の宣言と合わせて比較してください。
 
-`denial_verified` には一意に成功した NilTest ケース、ルートと条件が一致する標準ガードの拒否、および一致する 401 または 403 が必要です。422、ガード観測のない 401・403、観測前の失敗では `unverified` のままです。JSON に資格情報や実際のリクエスト URL は記録しません。CI で条件別に判定する場合は `guard_review` を確認します。既存の監査終了コードは従来の設定に従います。
+`denial_verified` には一意に成功した NilTest ケース、ルートと条件が一致する標準ガードの拒否、および一致する 401 または 403 が必要です。422、ガード観測のない 401・403、観測前の失敗では `unverified` のままです。JSON に資格情報や実際のリクエスト URL は記録しません。CI で条件別の証拠を必須にするには、構成クラスで次を設定します。
+
+```python
+from fasty_safety import Config
+
+class CIConfig(Config):
+    require_guard_evidence = True
+```
+
+```sh
+fasty-safety audit main:app --config policy:CIConfig --niltest tests.auth:run_cases --json
+```
+
+pytest では同じ構成を `--fasty-safety-config policy:CIConfig` で指定します。NilTest のケースが全件成功しても、標準ガードの必須条件に一致する拒否証拠が欠けると監査が失敗します。`--context` で表示するルートを絞っても、判定範囲はアプリ全体です。`require_unchanged_on_denial` を併用すると状態維持も別途確認します。
+
+`--json` の `guard_evidence_review` に必須件数、確認済み件数、未検証のルートと `condition_id` が出ます。`--summary` と `--context` では `application.guard_evidence_review` を読みます。失敗理由の一覧に `guard_evidence_failed` が入り、問題ごとに `missing_matching_guard_denial` または `niltest_not_run` が付きます。設計が取得できない場合はレビュー全体に `missing_design` が付きます。
+
+既定は無効です。設計に標準ガードの対象条件がなければ、この設定による必須件数は0件です。独自ガードと認証関数の挙動は、それぞれのテストで確認してください。

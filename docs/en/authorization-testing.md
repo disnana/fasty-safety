@@ -117,4 +117,21 @@ record_authorization_evidence(
 
 Read `context.guard_review` in the JSON from `audit --niltest module:runner --context GET /admin/report`. The route-scoped `condition_id` combines the guard position and scenario, for example `check-1/different_role`. Join `dependency_sources[].guard_id` to find the declaration and entries in `case_evidence` to see observed guard decisions. Compare IDs with the method, route template, and current declaration because changing the order of the checks can change their IDs.
 
-`denial_verified` requires a uniquely passing NilTest case, a standard guard denial for the same route and condition, and a matching 401 or 403. A 422, an untraced 401 or 403, or a failure before the guard leaves the condition `unverified`. The JSON omits credentials and concrete request URLs. CI can check `guard_review` in the JSON. The audit exit status still follows the existing configuration.
+`denial_verified` requires a uniquely passing NilTest case, a standard guard denial for the same route and condition, and a matching 401 or 403. A 422, an untraced 401 or 403, or a failure before the guard leaves the condition `unverified`. The JSON omits credentials and concrete request URLs. To require evidence for each condition in CI, enable the option in an audit configuration.
+
+```python
+from fasty_safety import Config
+
+class CIConfig(Config):
+    require_guard_evidence = True
+```
+
+```sh
+fasty-safety audit main:app --config policy:CIConfig --niltest tests.auth:run_cases --json
+```
+
+Use the same configuration with `--fasty-safety-config policy:CIConfig` in pytest. The audit fails if a required standard guard condition lacks matching denial evidence, even when every NilTest case passes. Route selection with `--context` limits the displayed details. The verdict covers the entire application. Enable `require_unchanged_on_denial` as well to check state separately.
+
+The `guard_evidence_review` object in `--json` reports required and verified counts and lists unverified route and condition IDs. In `--summary` and `--context`, read `application.guard_evidence_review`. A failed audit lists `guard_evidence_failed` in `reasons`. Each condition problem has a reason of `missing_matching_guard_denial` or `niltest_not_run`. A review with no available endpoint design reports `missing_design`.
+
+The option is off by default. A design without standard guard conditions has zero requirements under this option. Use separate tests to verify custom guards and authentication functions.

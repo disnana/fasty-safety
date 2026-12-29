@@ -32,11 +32,22 @@ def resolve_language(setting: LanguageSetting) -> Language:
 
 
 def translate(language: Language, text: str, **values: str | int) -> str:
-    template = _JA.get(text, text) if language is Language.JA else text
+    template = (_JA if language is Language.JA else _EN).get(text, text)
     return template.format(**values) if values else template
 
 
+_EN = {
+    "missing_matching_guard_denial": "No observed guard denial matches this condition.",
+    "niltest_not_run": "NilTest was not run.",
+    "missing_design": "Guard evidence requires an endpoint design.",
+}
+
+
 _JA = {
+    "Guard evidence: {verified}/{required} verified": "ガード証拠: {verified}/{required} 件確認済み",
+    "missing_matching_guard_denial": "条件に一致するガードの拒否証拠がありません。",
+    "niltest_not_run": "NilTest が実行されていません。",
+    "missing_design": "ガード証拠の確認に必要なルート設計がありません。",
     "Registered routes": "登録ルート",
     "Middleware": "ミドルウェア",
     "Inputs": "入力元",

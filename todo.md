@@ -63,6 +63,7 @@ class RefreshTests(AuthorizationTests):
 - [ ] メソッド、照合されたパステンプレート、実ステータス、実行された標準ガード、条件別の判定、状態比較の有無と結果を結び付ける。
 - [x] `guard_review` では期待値やケース名だけで検証済みにしない。手動の `record_authorization_evidence()` は引き続き使えるようにし、自動観測との違いを示す。
 - [ ] 入力検証による 422、認証段階の 401、所有権ガードによる 401、権限不足の 403、許可を区別する。ステータスだけで拒否したガードを推定しない。
+- [x] `require_guard_evidence` で条件ごとのガード証拠を必須にし、監査 JSON に未検証の条件 ID と理由を出す。local の `/admin/report` と `/refresh` で証拠を1件ずつ外すと、NilTest 19件が合格しても CLI と pytest は失敗した。復元後は5条件すべて確認済み。
 - [ ] 必須条件ごとに成功・失敗・未実行・証拠不足・重複・曖昧を集計する。拒否後の状態比較が未実施なら、状態維持を確認済みにしない。
 - [ ] 同時実行、複数リクエスト、例外終了でもケース間の証拠が混ざらないことをテストする。記録はテスト時のみ有効にする。
 - [ ] 資格情報、ヘッダー値、Cookie、実際の ID、本文、DB スナップショットを出力しない。状態比較は比較結果だけを保存する。
@@ -101,8 +102,8 @@ class Production(Config):
 class CI(Production):
     require_behavior_tests = True
     require_unchanged_on_denial = True
-    # 以下は候補
     require_guard_evidence = True
+    # 以下は候補
     require_complete_coverage = True
 ```
 

@@ -49,6 +49,10 @@ class CIConfig(Config):
     strict_ignores = True
 
 
+class GuardEvidenceConfig(CIConfig):
+    require_guard_evidence = True
+
+
 class AdminEndpoint(Endpoint):
     prefix = "/admin"
     auth = Auth.REQUIRED

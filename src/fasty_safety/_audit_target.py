@@ -64,6 +64,21 @@ class GuardReview(GuardScenario):
     case_names: list[str]
 
 
+class GuardEvidenceProblem(TypedDict):
+    method: str
+    path: str
+    condition_id: str
+    reason: Literal["niltest_not_run", "missing_matching_guard_denial"]
+
+
+class GuardEvidenceReview(TypedDict):
+    passed: bool
+    required_count: int
+    verified_count: int
+    problems: list[GuardEvidenceProblem]
+    reason: NotRequired[Literal["missing_design"]]
+
+
 class RouteContext(TypedDict):
     method: str
     path: str
@@ -124,6 +139,34 @@ def _review_guards(
                 "status": "denial_verified" if names else "unverified",
             })
     return reviews
+
+
+def _review_required_guard_evidence(
+    specs: EndpointSpecs | None, run: NilTestAudit | None,
+) -> GuardEvidenceReview:
+    problems: list[GuardEvidenceProblem] = []
+    verified_count = 0
+    for (method, path), spec in sorted((specs or {}).items()):
+        if not spec.checks:
+            continue
+        names = spec.required_authorization_cases()
+        evidence = {name: run.case_evidence[name] for name in names if run and name in run.case_evidence}
+        reviews = _review_guards(method, path, endpoint_document(spec), run.case_statuses if run else {}, evidence)
+        for review in reviews:
+            if review["status"] == "denial_verified":
+                verified_count += 1
+            else:
+                problems.append({
+                    "method": method, "path": path, "condition_id": review["condition_id"],
+                    "reason": "missing_matching_guard_denial" if run is not None else "niltest_not_run",
+                })
+    result: GuardEvidenceReview = {
+        "passed": specs is not None and not problems, "problems": problems,
+        "required_count": len(problems) + verified_count, "verified_count": verified_count,
+    }
+    if specs is None:
+        result["reason"] = "missing_design"
+    return result
 
 
 def _review_suggestions(
@@ -305,6 +348,7 @@ def _display_delta(value: object) -> str:
 class TargetAuditData(AuditData):
     reasons: NotRequired[list[str]]
     state_review: NotRequired[StateReview]
+    guard_evidence_review: NotRequired[GuardEvidenceReview]
     design_changes: NotRequired[list[DesignChange]]
     structure_passed: bool
     behavior: Literal["not_run", "passed", "failed"]
@@ -321,6 +365,7 @@ class TargetAudit:
     contexts: tuple[RouteContext, ...] = ()
     routes: tuple[SummaryRoute, ...] = ()
     state_review: StateReview | None = None
+    guard_evidence_review: GuardEvidenceReview | None = None
 
     def _application_data(self) -> dict[str, object]:
         return {
@@ -330,6 +375,7 @@ class TargetAudit:
             "behavior": self.behavior,
             "behavior_required": self.behavior_required,
             **({"state_review": self.state_review} if self.state_review is not None else {}),
+            **({"guard_evidence_review": self.guard_evidence_review} if self.guard_evidence_review is not None else {}),
             "finding_count": len(self.structure.findings),
             "change_count": len(self.design_changes) if self.design_changes is not None else None,
         }
@@ -405,6 +451,8 @@ class TargetAudit:
                 reasons.append("behavior_failed")
             if self.state_review is not None and not self.state_review["passed"]:
                 reasons.append("state_review_failed")
+        if self.guard_evidence_review is not None and not self.guard_evidence_review["passed"]:
+            reasons.append("guard_evidence_failed")
         return reasons
 
     @property
@@ -450,6 +498,17 @@ class TargetAudit:
             for issue in self.state_review["problems"]:
                 text += f"\n  {issue['method']} {issue['path']} [{issue['condition']}] "
                 text += translate(language, issue["reason"])
+        if self.guard_evidence_review is not None:
+            review = self.guard_evidence_review
+            text += "\n" + translate(
+                language, "Guard evidence: {verified}/{required} verified",
+                verified=review["verified_count"], required=review["required_count"],
+            )
+            if "reason" in review:
+                text += "\n  " + translate(language, review["reason"])
+            for guard_issue in review["problems"]:
+                text += f"\n  {guard_issue['method']} {guard_issue['path']} [{guard_issue['condition_id']}] "
+                text += translate(language, guard_issue["reason"])
         if self.behavior_required and self.niltest is None:
             text += "\n" + translate(language, "Behavior tests are required. Provide a NilTest runner.")
         if self.niltest is not None:
@@ -474,6 +533,8 @@ class TargetAudit:
             data["design_changes"] = self.design_changes
         if self.state_review is not None:
             data["state_review"] = self.state_review
+        if self.guard_evidence_review is not None:
+            data["guard_evidence_review"] = self.guard_evidence_review
         if self.behavior_required:
             data["behavior_required"] = True
         if self.niltest is not None:
@@ -629,9 +690,18 @@ def audit_target(
     state_review = _review_denial_state(specs, niltest) if config.require_unchanged_on_denial else None
     if changes and design is not None:
         _link_test_gaps(changes, specs, niltest, state_review)
-    return TargetAudit(structure, niltest, state_review=state_review,
-                       behavior_required=config.require_behavior_tests or config.require_unchanged_on_denial,
-                       design_changes=changes, contexts=contexts, routes=routes)
+    guard_review = (
+        _review_required_guard_evidence(specs if design is not None else None, niltest)
+        if config.require_guard_evidence else None
+    )
+    behavior_required = (
+        config.require_behavior_tests or config.require_unchanged_on_denial
+        or (guard_review is not None and guard_review["required_count"] > 0)
+    )
+    return TargetAudit(
+        structure, niltest, state_review=state_review, guard_evidence_review=guard_review,
+        behavior_required=behavior_required, design_changes=changes, contexts=contexts, routes=routes,
+    )
 
 
 def _guard_index(specs: EndpointSpecs) -> GuardIndex:
