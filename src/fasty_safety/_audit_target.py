@@ -9,8 +9,8 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
 from ._baseline import DesignChange, TestTask, _compare_specs
-from ._design_document import DependencySource, EndpointDeclaration, GuardScenario, dependency_sources, endpoint_document
-from ._evidence import AuthorizationEvidence, capture_authorization_evidence
+from ._design_document import DependencySource, EndpointDeclaration, GuardScenario, dependency_sources, endpoint_document, guard_scenarios
+from ._evidence import AuthorizationEvidence, GuardIndex, capture_authorization_evidence, condition_id, guard_id
 from ._i18n import Language, LanguageSetting, translate
 from ._registry import registered_design
 from .audit import AuditData, AuditReport, FindingData, _audit_specs
@@ -57,6 +57,13 @@ class SuggestionReview(GuardScenario):
     request_rejection_case_names: list[str]
 
 
+class GuardReview(GuardScenario):
+    guard_id: str
+    condition_id: str
+    status: Literal["denial_verified", "unverified"]
+    case_names: list[str]
+
+
 class RouteContext(TypedDict):
     method: str
     path: str
@@ -67,6 +74,7 @@ class RouteContext(TypedDict):
     case_review: CaseReview | None
     case_evidence: dict[str, list[AuthorizationEvidence]] | None
     suggestion_review: list[SuggestionReview]
+    guard_review: list[GuardReview]
 
 
 class SummaryRoute(TypedDict):
@@ -86,6 +94,36 @@ def _review_cases(statuses: dict[str, list[str]]) -> CaseReview:
         elif results[0] != "passed":
             review["not_passed"].append(name)
     return review
+
+
+def _review_guards(
+    method: str, path: str, declaration: EndpointDeclaration,
+    statuses: dict[str, list[str]], evidence: dict[str, list[AuthorizationEvidence]],
+) -> list[GuardReview]:
+    cases: dict[tuple[str, str], set[str]] = {}
+    for name, observations in evidence.items():
+        if statuses.get(name) != ["passed"]:
+            continue
+        for observation in observations:
+            for decision in observation.get("guard_decisions", []):
+                if (
+                    (decision["method"], decision["path"]) == (method, path)
+                    and decision["condition"] == observation["condition"]
+                    and decision["status_code"] in (401, 403)
+                    and observation["http_statuses"] == (decision["status_code"],)
+                ):
+                    cases.setdefault((decision["guard_id"], decision["condition"]), set()).add(name)
+    reviews: list[GuardReview] = []
+    for position, check in enumerate(declaration["checks"]):
+        identifier = guard_id(position)
+        for scenario in guard_scenarios([check]):
+            names = sorted(cases.get((identifier, scenario["condition"]), ()))
+            reviews.append({
+                **scenario, "guard_id": identifier, "case_names": names,
+                "condition_id": condition_id(identifier, scenario["condition"]),
+                "status": "denial_verified" if names else "unverified",
+            })
+    return reviews
 
 
 def _review_suggestions(
@@ -500,6 +538,7 @@ def _route_contexts(
             "case_statuses": None, "case_review": None, "case_evidence": None,
             "declaration": declaration,
             "dependency_sources": dependency_sources(spec) if spec is not None else [],
+            "guard_review": _review_guards(method, path, declaration, {}, {}) if declaration is not None else [],
             "suggestion_review": _review_suggestions(declaration.get("suggested_cases", []), {}, {})
             if declaration is not None else [],
         })
@@ -564,7 +603,7 @@ def audit_target(
     niltest = None
     if niltest_target is not None:
         assert design is not None
-        niltest = _run_niltest(app, design, niltest_target, structure.language)
+        niltest = _run_niltest(app, design, specs, niltest_target, structure.language)
         for context in contexts:
             declaration = context["declaration"]
             if declaration is None:
@@ -581,6 +620,9 @@ def audit_target(
                 if len(results) == 1 and name in niltest.case_evidence
             }
             context["case_evidence"] = evidence
+            context["guard_review"] = _review_guards(
+                context["method"], context["path"], declaration, statuses, evidence,
+            )
             context["suggestion_review"] = _review_suggestions(
                 declaration.get("suggested_cases", []), statuses, evidence,
             )
@@ -592,7 +634,20 @@ def audit_target(
                        design_changes=changes, contexts=contexts, routes=routes)
 
 
-def _run_niltest(app: FastAPI, design: Design, target: str, language: Language) -> NilTestAudit:
+def _guard_index(specs: EndpointSpecs) -> GuardIndex:
+    index: GuardIndex = {}
+    for (method, path), spec in specs.items():
+        counts = Counter(id(check.dependency) for check in (*spec.dependencies, *spec.checks))
+        for position, check in enumerate(spec.checks):
+            identity = id(check.dependency)
+            if counts[identity] == 1:
+                index[method, path, identity] = guard_id(position)
+    return index
+
+
+def _run_niltest(
+    app: FastAPI, design: Design, specs: EndpointSpecs, target: str, language: Language,
+) -> NilTestAudit:
     try:
         from niltest import RunResult
     except ModuleNotFoundError as error:
@@ -604,7 +659,7 @@ def _run_niltest(app: FastAPI, design: Design, target: str, language: Language) 
     runner = _load(target, require_attr=True)
     if not callable(runner):
         raise TypeError("The NilTest target must be a callable accepting the FastAPI app")
-    with capture_authorization_evidence() as evidence:
+    with capture_authorization_evidence(app, _guard_index(specs)) as evidence:
         result = runner(app)
     if not isinstance(result, RunResult):
         raise TypeError("The NilTest runner must return niltest.RunResult")

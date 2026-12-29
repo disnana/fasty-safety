@@ -192,6 +192,43 @@ def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch,
     assert error.value.code == 2
 
 
+def test_route_context_links_observed_guard_condition_to_a_passing_case(monkeypatch, capsys):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    args = ["audit", f"{EXAMPLE}:app", "--context", "GET", "/admin/report"]
+    assert main([*args, "--niltest", f"{EXAMPLE}:run_guard_evidence"]) == 0
+    report = json.loads(capsys.readouterr().out)["context"]
+    role, permission = report["guard_review"]
+    assert (role["condition_id"], permission["condition_id"]) == (
+        "check-1/different_role", "check-2/missing_permission",
+    )
+    for check, review in zip(report["dependency_sources"][1:], (role, permission), strict=True):
+        assert check["guard_id"] == review["guard_id"]
+        assert review["status"] == "denial_verified"
+        name, = review["case_names"]
+        observation, = report["case_evidence"][name]
+        assert observation["guard_decisions"] == [{
+            "method": "GET", "path": "/admin/report", "guard_id": review["guard_id"],
+            "condition_id": review["condition_id"], "condition": review["condition"], "status_code": 403,
+        }]
+    from fasty_safety._audit_target import _review_guards
+
+    # A second guard of the same kind does not inherit the first guard's evidence.
+    declaration = report["declaration"]
+    declaration["checks"].append(declaration["checks"][1])
+    for observations in report["case_evidence"].values():
+        for observation in observations:
+            observation["http_statuses"] = tuple(observation["http_statuses"])
+    reviews = _review_guards(
+        "GET", "/admin/report", declaration, report["case_statuses"], report["case_evidence"],
+    )
+    assert reviews[-1]["condition_id"] == "check-3/missing_permission"
+    assert reviews[-1]["status"] == "unverified"
+
+    assert main([*args, "--niltest", f"{EXAMPLE}:run_authorization_cases"]) == 0
+    report = json.loads(capsys.readouterr().out)["context"]
+    assert [review["status"] for review in report["guard_review"]] == ["unverified", "unverified"]
+
+
 def test_batch_context_runs_niltest_once_and_keeps_removed_routes(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(_config, "_MODE", "test")
     baseline = tmp_path / "reviewed.json"

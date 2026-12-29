@@ -11,6 +11,8 @@ from fasty_safety.niltest import (
     AuthorizationOutcome,
     assert_authorization_coverage,
     authorization_case_name,
+    observe_authorization_request,
+    record_authorization_evidence,
 )
 
 REPORT_REQUIRES_PERMISSION = "Administrator without report:read is denied"
@@ -70,6 +72,14 @@ register(app, AdminReport)
 
 
 def run_authorization_cases(application: FastAPI) -> RunResult:
+    return _run_cases(application, observe_guards=False)
+
+
+def run_guard_evidence(application: FastAPI) -> RunResult:
+    return _run_cases(application, observe_guards=True)
+
+
+def _run_cases(application: FastAPI, *, observe_guards: bool) -> RunResult:
     # Launch the test process with NILTEST_MODE=test.
     with TestClient(application, follow_redirects=False) as client:
         @scenario("Report access")
@@ -84,7 +94,19 @@ def run_authorization_cases(application: FastAPI) -> RunResult:
         )
         def report_status(actor: str) -> int:
             headers = {} if actor == "anonymous" else {"Authorization": f"Bearer test-{actor}"}
-            return client.get("/admin/report", headers=headers).status_code
+            with observe_authorization_request() as trace:
+                response = client.get("/admin/report", headers=headers)
+            if observe_guards and actor == "member":
+                record_authorization_evidence(
+                    authorization_case_name(AdminReport, AuthorizationOutcome.FORBIDDEN),
+                    condition="different_role", http_statuses=(response.status_code,), guard_trace=trace,
+                )
+            if observe_guards and actor == "admin_without_permission":
+                record_authorization_evidence(
+                    REPORT_REQUIRES_PERMISSION,
+                    condition="missing_permission", http_statuses=(response.status_code,), guard_trace=trace,
+                )
+            return response.status_code
 
         return run_tests(report_status)
 

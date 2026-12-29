@@ -102,3 +102,23 @@ class CIConfig(Config):
 ```sh
 fasty-safety audit docs.examples.denial_state:app --config docs.examples.denial_state:CIConfig --niltest docs.examples.denial_state:run_cases --json
 ```
+
+### ガードの拒否を条件ごとに確認する
+
+NilTest のケースで、対象の HTTP リクエスト1件を `observe_authorization_request()` で囲みます。状態維持も確認する場合は、リクエスト前後の比較結果を同じ観測に付けます。
+
+```python
+from fasty_safety.niltest import observe_authorization_request, record_authorization_evidence
+
+with observe_authorization_request() as trace:
+    response = client.get("/admin/report", headers=member_headers)
+
+record_authorization_evidence(
+    case_name, condition="different_role",
+    http_statuses=(response.status_code,), guard_trace=trace,
+)
+```
+
+`audit --niltest module:runner --context GET /admin/report` の JSON で `context.guard_review` を読みます。ルート内の `condition_id` は `check-1/different_role` のような識別子です。同じルートの `dependency_sources[].guard_id` がガードの宣言元を示し、`case_evidence` のケースごとの `guard_decisions` が実行時の拒否を示します。ガードの並びが変わると番号も変わるため、実行間ではメソッド、パステンプレート、現在の宣言と合わせて比較してください。
+
+`denial_verified` には一意に成功した NilTest ケース、ルートと条件が一致する標準ガードの拒否、および一致する 401 または 403 が必要です。422、ガード観測のない 401・403、観測前の失敗では `unverified` のままです。JSON に資格情報や実際のリクエスト URL は記録しません。CI で条件別に判定する場合は `guard_review` を確認します。既存の監査終了コードは従来の設定に従います。

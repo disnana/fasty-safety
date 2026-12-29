@@ -98,3 +98,23 @@ Run the [revision example](../examples/denial_state.py) from the repository root
 ```sh
 fasty-safety audit docs.examples.denial_state:app --config docs.examples.denial_state:CIConfig --niltest docs.examples.denial_state:run_cases --json
 ```
+
+### Verify denials by guard condition
+
+Wrap a single in-process HTTP request in `observe_authorization_request()` and pass the resulting `guard_trace` to `record_authorization_evidence()`. If the test compares state before and after the request, record that result in the same observation.
+
+```python
+from fasty_safety.niltest import observe_authorization_request, record_authorization_evidence
+
+with observe_authorization_request() as trace:
+    response = client.get("/admin/report", headers=member_headers)
+
+record_authorization_evidence(
+    case_name, condition="different_role",
+    http_statuses=(response.status_code,), guard_trace=trace,
+)
+```
+
+Read `context.guard_review` in the JSON from `audit --niltest module:runner --context GET /admin/report`. The route-scoped `condition_id` combines the guard position and scenario, for example `check-1/different_role`. Join `dependency_sources[].guard_id` to find the declaration and entries in `case_evidence` to see observed guard decisions. Compare IDs with the method, route template, and current declaration because changing the order of the checks can change their IDs.
+
+`denial_verified` requires a uniquely passing NilTest case, a standard guard denial for the same route and condition, and a matching 401 or 403. A 422, an untraced 401 or 403, or a failure before the guard leaves the condition `unverified`. The JSON omits credentials and concrete request URLs. CI can check `guard_review` in the JSON. The audit exit status still follows the existing configuration.

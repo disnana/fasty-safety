@@ -5,6 +5,7 @@ from typing import Literal, NotRequired, TypedDict
 
 from fastapi.params import Depends
 
+from ._evidence import guard_id
 from ._i18n import Language, translate
 from .audit import AuditData, AuditReport
 from .authorization import _owner_requirement, _permission_requirement, _role_requirement
@@ -30,6 +31,7 @@ class DependencySource(TypedDict):
     inherited: bool
     attribute: str
     dependency: DependencyDeclaration
+    guard_id: NotRequired[str]
 
 
 class AuthorizationDeclaration(TypedDict):
@@ -145,15 +147,18 @@ def _authorization_document(declaration: type[Endpoint]) -> list[AuthorizationDe
 
 
 def dependency_sources(spec: EndpointSpec) -> list[DependencySource]:
-    return [
-        {
+    sources: list[DependencySource] = []
+    for position, item in enumerate(spec.dependency_sources):
+        source: DependencySource = {
             "declared_by": _name(item.declared_by),
             "inherited": item.declared_by is not spec.declaration,
             "attribute": item.attribute,
             "dependency": _dependency_document(item.dependency),
         }
-        for item in spec.dependency_sources
-    ]
+        if position >= len(spec.dependencies):
+            source["guard_id"] = guard_id(position - len(spec.dependencies))
+        sources.append(source)
+    return sources
 
 
 def endpoint_document(spec: EndpointSpec) -> EndpointDeclaration:

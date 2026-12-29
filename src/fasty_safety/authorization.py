@@ -1,10 +1,16 @@
 from collections.abc import Awaitable, Callable, Sequence, Set
 from dataclasses import dataclass
 from enum import Enum
+from typing import cast
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
+
+from ._evidence import EvidenceCondition, _record_guard_denial
 
 from .design import PolicyValue
+
+# FastAPI injects Request by its concrete annotation. The default keeps direct guard calls usable.
+_NO_REQUEST = cast(Request, None)
 
 _RoleResolver = Callable[..., PolicyValue | None | Awaitable[PolicyValue | None]]
 _Permissions = Sequence[PolicyValue] | Set[PolicyValue]
@@ -37,12 +43,15 @@ def require_role(role: PolicyValue, *, current_role: _RoleResolver) -> Callable[
     if not callable(current_role):
         raise TypeError("current_role must be a callable FastAPI dependency")
 
-    def check_role(actual: PolicyValue | None = Depends(current_role)) -> None:
+    def check_role(
+        actual: PolicyValue | None = Depends(current_role), *, request: Request = _NO_REQUEST,
+    ) -> None:
         if isinstance(role, Enum):
             allowed = actual is role
         else:
             allowed = type(actual) is str and actual == role
         if not allowed:
+            _record_guard_denial(request, check_role, "different_role", 403)
             raise HTTPException(status_code=403, detail="Forbidden")
 
     setattr(check_role, "_fasty_safety_role", _RoleRequirement(role, current_role))
@@ -63,7 +72,9 @@ def require_permission(
     if not callable(current_permissions):
         raise TypeError("current_permissions must be a callable FastAPI dependency")
 
-    def check_permission(actual: _Permissions | None = Depends(current_permissions)) -> None:
+    def check_permission(
+        actual: _Permissions | None = Depends(current_permissions), *, request: Request = _NO_REQUEST,
+    ) -> None:
         if isinstance(actual, (Sequence, Set)) and not isinstance(actual, (str, bytes, bytearray)):
             if isinstance(permission, Enum):
                 allowed = any(value is permission for value in actual)
@@ -71,6 +82,7 @@ def require_permission(
                 allowed = any(type(value) is str and value == permission for value in actual)
             if allowed:
                 return
+        _record_guard_denial(request, check_permission, "missing_permission", 403)
         raise HTTPException(status_code=403, detail="Forbidden")
 
     setattr(check_permission, "_fasty_safety_permission", _PermissionRequirement(permission, current_permissions))
@@ -99,13 +111,18 @@ def require_owner(
     def check_owner(
         actor: int | str | None = Depends(actor_id),
         owner: int | str | None = Depends(owner_id),
+        *,
+        request: Request = _NO_REQUEST,
     ) -> None:
         if ((type(actor) is int or (type(actor) is str and bool(actor.strip())))
                 and type(actor) is type(owner) and actor == owner):
             return
-        if on_denied is not None:
-            raise on_denied()
-        raise HTTPException(status_code=403, detail="Forbidden")
+        error = on_denied() if on_denied is not None else HTTPException(status_code=403, detail="Forbidden")
+        condition: EvidenceCondition = (
+            "missing_actor" if actor is None else "missing_owner" if owner is None else "different_owner"
+        )
+        _record_guard_denial(request, check_owner, condition, error.status_code)
+        raise error
 
     setattr(check_owner, "_fasty_safety_owner", _OwnerRequirement(actor_id, owner_id))
     return check_owner
