@@ -23,6 +23,8 @@ With NilTest results, `context.case_review` flags required cases that are missin
 
 Repeat `--context` to compare multiple routes in one audit. / `--context` を複数指定すると、一度の監査で関連ルートを比較できます。
 
+The summary lists declared authorization guards by route. Test authors can share recorded HTTP status codes and state comparisons as `case_evidence`. / 概要から認可ガード付きのルートを選べます。HTTP ステータスと状態比較を記録すると、`case_evidence` で確認できます。
+
 [開発レシピ](https://disnana.github.io/fasty-safety/recipes.html) · [Development recipes](https://disnana.github.io/fasty-safety/en/recipes.html)
 
 ## Changes in 0.3.1 / 0.3.1 の変更点

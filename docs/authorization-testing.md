@@ -59,3 +59,20 @@ CLI の `--config module:CIConfig`、または pytest の `--fasty-safety-config
 ## 拒否テストの候補を探す
 
 `fasty-safety export docs.examples.niltest_authorization:app --format md` でチェックリストを表示します。JSON の各ルートでは `suggested_cases` を参照します。ロール違い、権限不足、所有者違い、所有者 ID の欠落を標準ガードから導きます。他の条件を満たしたまま一つずつ変えます。候補は実行前の提案です。必須化するには実リクエストのケースを書き、名前を `authorization_cases` に加えます。
+
+## JSON 用の証拠を記録する {#record-evidence}
+
+NilTest のケース内で、すでに送ったリクエストのステータスと、テストで比較した状態を記録できます。
+
+```python
+from fasty_safety.niltest import record_authorization_evidence
+
+record_authorization_evidence(
+    refresh_forbidden_case,
+    condition="different_owner",
+    http_statuses=(response.status_code,),
+    state_unchanged=(before == after),
+)
+```
+
+値は従来どおり NilTest の期待結果でも検証します。`audit --context ... --niltest ...` は、一意に実行された必須ケースにこの記録を結び付けます。入力、レスポンス本文、ヘッダー、DB の内容は自動で取り込みません。ケース名や設計の説明文にも資格情報を入れないでください。記録が存在しても、判定は `case_statuses` で確認します。

@@ -5,14 +5,17 @@ from types import ModuleType
 from typing import Literal, NotRequired, TypedDict, cast
 
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 
 from ._baseline import DesignChange, compare_design
 from ._design_document import EndpointDeclaration, endpoint_document
+from ._evidence import AuthorizationEvidence, capture_authorization_evidence
 from ._i18n import Language, LanguageSetting, translate
 from ._registry import registered_design
 from .audit import AuditData, AuditReport, FindingData, audit
-from .design import Config, Design, endpoint_specs
-from .inspection import RouteData, _inspect
+from .authorization import _owner_requirement, _permission_requirement, _role_requirement
+from .design import Auth, Config, Design, endpoint_specs
+from .inspection import RouteData, _inspect, effective_routes
 
 
 class NilTestAuditData(TypedDict):
@@ -28,6 +31,7 @@ class NilTestAudit:
     failed_cases: int
     problems: tuple[str, ...]
     case_statuses: dict[str, list[str]]
+    case_evidence: dict[str, list[AuthorizationEvidence]]
 
     @property
     def passed(self) -> bool:
@@ -53,6 +57,14 @@ class RouteContext(TypedDict):
     routes: tuple[RouteData, ...]
     case_statuses: dict[str, list[str]] | None
     case_review: CaseReview | None
+    case_evidence: dict[str, list[AuthorizationEvidence]] | None
+
+
+class SummaryRoute(TypedDict):
+    method: str
+    path: str
+    auth: Auth | None
+    guards: list[str]
 
 
 def _review_cases(statuses: dict[str, list[str]]) -> CaseReview:
@@ -82,6 +94,7 @@ class TargetAudit:
     behavior_required: bool = False
     design_changes: list[DesignChange] | None = None
     contexts: tuple[RouteContext, ...] = ()
+    routes: tuple[SummaryRoute, ...] = ()
 
     def _application_data(self) -> dict[str, object]:
         return {
@@ -98,6 +111,7 @@ class TargetAudit:
         data: dict[str, object] = {
             "schema_version": 1,
             "application": self._application_data(),
+            "routes": self.routes,
             "findings": [
                 {"rule": finding.rule, "location": finding.location, "certainty": finding.certainty}
                 for finding in self.structure.findings
@@ -265,10 +279,35 @@ def _route_contexts(
             raise ValueError(f"Unknown route: {method} {path}")
         contexts.append({
             "method": method, "path": path, "routes": tuple(routes),
-            "case_statuses": None, "case_review": None,
+            "case_statuses": None, "case_review": None, "case_evidence": None,
             "declaration": endpoint_document(spec) if spec is not None else None,
         })
     return tuple(contexts)
+
+
+def _guard_kind(dependency: object) -> str:
+    if _role_requirement(dependency) is not None:
+        return "role"
+    if _permission_requirement(dependency) is not None:
+        return "permission"
+    if _owner_requirement(dependency) is not None:
+        return "ownership"
+    return "custom"
+
+
+def _summary_routes(app: FastAPI, design: Design | None) -> tuple[SummaryRoute, ...]:
+    specs = endpoint_specs(design) if design is not None else {}
+    keys = {
+        (method, route.path)
+        for route in effective_routes(app) if isinstance(route, APIRoute)
+        for method in route.methods or ()
+    }
+    entries: list[SummaryRoute] = []
+    for method, path in sorted(keys):
+        spec = specs.get((method, path))
+        guards = sorted({_guard_kind(check.dependency) for check in spec.checks}) if spec else []
+        entries.append({"method": method, "path": path, "auth": spec.declaration.auth if spec else None, "guards": guards})
+    return tuple(entries)
 
 
 def audit_target(
@@ -276,6 +315,7 @@ def audit_target(
     config_target: str | None = None, niltest_target: str | None = None,
     language: LanguageSetting | None = None, baseline: Path | None = None,
     route_keys: tuple[tuple[str, str], ...] = (),
+    include_route_index: bool = False,
 ) -> TargetAudit:
     app = load_app(app_target)
     design: Design | None = registered_design(app)
@@ -294,6 +334,7 @@ def audit_target(
         changes = compare_design(design, baseline)
     contexts = _route_contexts(app, design, route_keys, changes)
     structure = audit(app, design=design, config=config, language=language)
+    routes = _summary_routes(app, design) if include_route_index else ()
     niltest = None
     if niltest_target is not None:
         assert design is not None
@@ -308,8 +349,13 @@ def audit_target(
             }
             context["case_statuses"] = statuses
             context["case_review"] = _review_cases(statuses)
+            context["case_evidence"] = {
+                name: niltest.case_evidence[name]
+                for name, results in statuses.items()
+                if len(results) == 1 and name in niltest.case_evidence
+            }
     return TargetAudit(structure, niltest, behavior_required=config.require_behavior_tests,
-                       design_changes=changes, contexts=contexts)
+                       design_changes=changes, contexts=contexts, routes=routes)
 
 
 def _run_niltest(app: FastAPI, design: Design, target: str, language: Language) -> NilTestAudit:
@@ -324,7 +370,8 @@ def _run_niltest(app: FastAPI, design: Design, target: str, language: Language) 
     runner = _load(target, require_attr=True)
     if not callable(runner):
         raise TypeError("The NilTest target must be a callable accepting the FastAPI app")
-    result = runner(app)
+    with capture_authorization_evidence() as evidence:
+        result = runner(app)
     if not isinstance(result, RunResult):
         raise TypeError("The NilTest runner must return niltest.RunResult")
     try:
@@ -337,4 +384,4 @@ def _run_niltest(app: FastAPI, design: Design, target: str, language: Language) 
     for scenario in result.scenarios:
         for case in scenario.cases:
             statuses.setdefault(case.name, []).append(case.status)
-    return NilTestAudit(result.passed, result.failed, problems, statuses)
+    return NilTestAudit(result.passed, result.failed, problems, statuses, evidence)

@@ -12,7 +12,7 @@ from docs.examples import niltest_authorization
 from docs.examples.niltest_authorization import AdminReport, app, run_authorization_cases
 from fasty_safety import GET, export_design
 from fasty_safety.cli import main
-from fasty_safety.niltest import assert_authorization_coverage
+from fasty_safety.niltest import assert_authorization_coverage, record_authorization_evidence
 
 
 EXAMPLE = "docs.examples.niltest_authorization"
@@ -153,6 +153,7 @@ def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch,
     assert context["declaration"]["checks"][0]["required_role"] == "admin"
     assert list(context["case_statuses"].values()) == [["passed"]] * 4
     assert context["case_review"] == {"missing": [], "repeated": [], "not_passed": []}
+    assert context["case_evidence"] == {}
 
     baseline = tmp_path / "other.json"
     document = json.loads(export_design(app, format="json"))
@@ -163,6 +164,7 @@ def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch,
     assert result["application"]["change_count"] == 1
     assert result["design_changes"] == [] and result["context"]["case_statuses"] is None
     assert result["context"]["case_review"] is None
+    assert result["context"]["case_evidence"] is None
     assert "/other" not in json.dumps(result)
     with pytest.raises(SystemExit) as error:
         main([*args[:-1], "/missing"])
@@ -218,7 +220,15 @@ def test_ai_context_identifies_incomplete_niltest_evidence(monkeypatch, capsys):
     result = replace(observed, scenarios=(replace(scenario, cases=(
         repeated, repeated, replace(failed, status="failed"), passed,
     )),))
-    monkeypatch.setattr(niltest_authorization, "run_authorization_cases", lambda _: result)
+    def report_with_evidence(_):
+        record_authorization_evidence(missing.name, condition="anonymous", http_statuses=(401,))
+        record_authorization_evidence(repeated.name, condition="different_role", http_statuses=(403,))
+        record_authorization_evidence(
+            passed.name, condition="allowed", http_statuses=(200,), state_unchanged=False,
+        )
+        return result
+
+    monkeypatch.setattr(niltest_authorization, "run_authorization_cases", report_with_evidence)
     args = ["audit", f"{EXAMPLE}:app", "--niltest", f"{EXAMPLE}:run_authorization_cases"]
     assert main([*args, "--summary"]) == 1
     summary = json.loads(capsys.readouterr().out)
@@ -230,6 +240,44 @@ def test_ai_context_identifies_incomplete_niltest_evidence(monkeypatch, capsys):
         "missing": [missing.name], "repeated": [repeated.name], "not_passed": [failed.name],
     }
     assert context["case_statuses"][passed.name] == ["passed"]
+    assert context["case_evidence"] == {
+        passed.name: [{"condition": "allowed", "http_statuses": [200], "state_unchanged": False}],
+    }
+
+
+def test_authorization_evidence_does_not_export_raw_niltest_values(monkeypatch, capsys):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    observed = run_authorization_cases(app)
+    capsys.readouterr()
+    scenario, = observed.scenarios
+    case, *others = scenario.cases
+    private_value = "private-test-token-never-export"
+    result = replace(observed, scenarios=(replace(scenario, cases=(
+        replace(case, actual=private_value, expected=private_value), *others,
+    )),))
+
+    def runner(_):
+        with pytest.raises(ValueError, match="HTTP status codes"):
+            record_authorization_evidence(case.name, condition="anonymous", http_statuses=(private_value,))
+        with pytest.raises(ValueError, match="Unknown authorization evidence condition"):
+            record_authorization_evidence(case.name, condition=private_value, http_statuses=(401,))
+        with pytest.raises(TypeError, match="must be a bool"):
+            record_authorization_evidence(
+                case.name, condition="anonymous", http_statuses=(401,), state_unchanged=private_value,
+            )
+        record_authorization_evidence(case.name, condition="anonymous", http_statuses=(401,))
+        return result
+
+    monkeypatch.setattr(niltest_authorization, "run_authorization_cases", runner)
+    args = [
+        "audit", f"{EXAMPLE}:app", "--context", "GET", "/admin/report",
+        "--niltest", f"{EXAMPLE}:run_authorization_cases",
+    ]
+    assert main(args) == 0
+    captured = capsys.readouterr()
+    assert private_value not in captured.out
+    context = json.loads(captured.out)["context"]
+    assert context["case_evidence"] == {case.name: [{"condition": "anonymous", "http_statuses": [401]}]}
 
 
 def test_audit_summary_keeps_app_verdict_and_indexes_details(monkeypatch, capsys, tmp_path):
@@ -240,6 +288,9 @@ def test_audit_summary_keeps_app_verdict_and_indexes_details(monkeypatch, capsys
     assert clean["schema_version"] == 1
     assert clean["application"]["behavior"] == "not_run"
     assert clean["findings"] == []
+    assert clean["routes"] == [
+        {"method": "GET", "path": "/admin/report", "auth": "required", "guards": ["permission", "role"]},
+    ]
     assert "niltest" not in clean and "design_changes" not in clean
 
     monkeypatch.setattr(app, "debug", True)

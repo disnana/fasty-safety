@@ -78,6 +78,8 @@ fasty-safety audit main:app --config policy:Review
 
 `--summary` でアプリ全体の判定、指摘 ID と場所、設計差分があれば変更箇所を取得します。詳しい確認が必要なルートを選び、`--context` でそのルートの情報を取得します。
 
+`routes` を読むと、指摘が0件でも調査対象を選べます。各行は登録済み HTTP ルートの `method`、`path`、宣言上の `auth`、`guards` を含みます。たとえば `auth == "required"` かつ `guards` が空でないルートを選ぶと、認可ガード付きのルートに絞れます。設計がない場合は `auth: null` です。
+
 ```sh
 fasty-safety audit docs.examples.niltest_authorization:app --summary
 fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/report
@@ -100,6 +102,8 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 | `not_passed` | 結果は1件あるが、成功を示していない |
 
 `case_review: null` は NilTest の結果または設計宣言がない場合です。各配列が空なら、対象ルートの宣言上の必須ケースには上記の問題がありません。監査全体の判定は `application` で確認します。
+
+`case_evidence` は、必須ケース名ごとにテスト作者が明示的に記録した観測値です。`condition`、`http_statuses`、記録した場合の `state_unchanged` から、何を確かめたかを説明できます。キーがないケースは、観測値を記録していないか、実行結果が一意に対応しません。[証拠を記録する](authorization-testing.md#record-evidence)
 
 概要の `findings` には指摘 ID、場所、確度が入ります。`niltest.problem_count` は失敗件数とは別に、必須ケースの不足などの検証上の問題数を示します。アプリ設定やミドルウェアの指摘、NilTest の失敗理由を詳しく読むには `--json` を使います。監査が失敗して終了コードが `1` になった場合も JSON を読み取れます。
 

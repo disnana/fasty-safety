@@ -55,3 +55,20 @@ The coverage check requires each declared case to run exactly once and the NilTe
 ## Find denial test ideas
 
 Run `fasty-safety export docs.examples.niltest_authorization:app --format md` for a checklist or read each route's `suggested_cases` in JSON. Standard guards suggest a different role, missing permission, different owner or missing owner ID. Vary one condition while satisfying the others. To enforce a suggestion, implement a request test and add its name to `authorization_cases`.
+
+## Record evidence for JSON consumers {#record-evidence}
+
+Inside a NilTest case, record the observed status and the result of a state comparison performed by the test.
+
+```python
+from fasty_safety.niltest import record_authorization_evidence
+
+record_authorization_evidence(
+    refresh_forbidden_case,
+    condition="different_owner",
+    http_statuses=(response.status_code,),
+    state_unchanged=(before == after),
+)
+```
+
+Keep checking these values against NilTest expectations. `audit --context ... --niltest ...` attaches the observation to a required case with exactly one result. The recorder accepts a fixed condition, HTTP status codes, and an optional boolean. It does not collect inputs, response bodies, headers, or database contents. Keep credentials out of case names and design descriptions. Read `case_statuses` for the case verdict.

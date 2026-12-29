@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     detail.add_argument("--context", nargs=2, action="append", metavar=("METHOD", "PATH"),
                         help="Output route JSON while auditing the entire application. Repeat to select more routes")
     detail.add_argument("--summary", action="store_true",
-                        help="Output a compact JSON index of findings and design changes")
+                        help="Output a compact JSON index of routes, findings and design changes")
     args = parser.parse_args(argv)
     sys.path.insert(0, str(Path.cwd()))
     try:
@@ -68,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
             report = audit_target(
                 args.app, design_target=args.design, config_target=args.config, baseline=args.baseline,
                 route_keys=tuple((method.upper(), path) for method, path in (args.context or ())),
+                include_route_index=args.summary,
                 niltest_target=args.niltest, language=Language(args.lang) if args.lang else None,
             )
         if args.summary:

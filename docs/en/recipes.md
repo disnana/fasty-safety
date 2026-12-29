@@ -78,6 +78,8 @@ The bundled app reports `SEC015` on `/ping` and `/status`. Document public acces
 
 Start with `--summary` to obtain the application verdict, finding IDs and locations, and an index of any design changes. Select a route and use `--context` for its details.
 
+Use `routes` to select targets even when there are no findings. Each registered HTTP route includes its `method`, `path`, declared `auth`, and `guards`. Filter for `auth == "required"` and a nonempty `guards` list to find routes with declared authorization checks. A route without a declaration has `auth: null`.
+
 ```sh
 fasty-safety audit docs.examples.niltest_authorization:app --summary
 fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/report
@@ -100,6 +102,8 @@ With `--niltest`, inspect `context.case_review` to find gaps in required cases f
 | `not_passed` | Exactly one result exists and its status is something other than passed |
 
 `case_review: null` means NilTest results or a route declaration are unavailable. Empty arrays mean the declared required cases have none of the issues above. Read `application` for the whole-app verdict.
+
+`case_evidence` contains observations explicitly recorded by the test author, keyed by required case name. Read `condition`, `http_statuses`, and the optional `state_unchanged` flag to explain what was checked. An absent key means there was no recorded observation or no unique case result to attach it to. [Recording evidence](authorization-testing.md#record-evidence)
 
 Each summary finding contains a rule ID, location, and certainty. `niltest.problem_count` counts verification issues such as missing cases, independently of the failed-case count. Use `--json` for full details. A failed audit exits with `1` and still writes JSON.
 
