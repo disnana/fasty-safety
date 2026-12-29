@@ -2,6 +2,10 @@
 
 ## 0.5.0 — 開発中 / Unreleased
 
+- 同名の Pydantic モデルでフィールドの増減、型、入力の必須性、単純な別名の変更を検出。Track field names, types, input requirements and simple aliases inside models.
+- `design_changes[].next_tests` に未実行・失敗・不足した証拠を表示。Link changed routes to outstanding tests and evidence gaps.
+- 静的な `handler` と `.bind` の公開例を mypy と Pyright で確認。Check both inline static handlers and separate typed handlers with mypy and Pyright.
+
 - 登録済みの入出力型を設計出力に含め、型注釈に由来する変更も基準と照合します。Track FastAPI's registered body and response types in design exports and baseline comparisons.
 
 ## 0.4.0

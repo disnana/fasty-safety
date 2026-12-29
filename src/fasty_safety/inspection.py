@@ -4,11 +4,12 @@ from collections.abc import Iterable, Iterator, Sequence
 from copy import copy
 from dataclasses import asdict, dataclass
 import re
-from typing import TypedDict, cast, get_args, get_origin
+from typing import NotRequired, TypedDict, cast, get_args, get_origin
 
 from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
+from pydantic import BaseModel
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -94,18 +95,83 @@ def _name(value: object) -> str:
 def _model_name(model: object) -> str | None:
     if model is None:
         return None
-    if (origin := get_origin(model)) is None:
-        return _name(model)
+    origin = get_origin(model)
+    args = get_args(model)
+    if origin is None:
+        # Pydantic-generated generic names may embed the repr of a Literal.
+        if not isinstance(model, type) or not issubclass(model, BaseModel):
+            return _name(model)
+        metadata = getattr(model, "__pydantic_generic_metadata__", {})
+        origin = metadata.get("origin")
+        if origin is None:
+            return _name(model)
+        args = metadata["args"]
     # A type annotation can contain arbitrary literal values. Record type names only.
     arguments = [
         _model_name(argument) or "None"
         if isinstance(argument, type) or get_origin(argument) is not None else "..."
-        for argument in get_args(model)
+        for argument in args
     ]
     return f"{_name(origin)}[{', '.join(arguments)}]"
 
 
+class ModelField(TypedDict):
+    name: str
+    type: str
+    required: NotRequired[bool]
+
+
+FieldIndex = dict[str, list[ModelField]]
+
+
+def _model_fields(
+    roots: Iterable[object], *, output: bool, aliases: bool,
+    cache: dict[tuple[type[BaseModel], bool, bool], tuple[list[ModelField], list[object]]],
+) -> FieldIndex:
+    """Collect model shapes without serializing defaults, examples, or schema metadata."""
+    result: FieldIndex = {}
+    pending = list(roots)
+    while pending:
+        model = pending.pop()
+        if not isinstance(model, type) or not issubclass(model, BaseModel):
+            pending.extend(get_args(model))
+            continue
+        label = _model_name(model) or "None"
+        if label in result:
+            continue
+        key = (model, output, aliases)
+        if key in cache:
+            result[label], cached_children = cache[key]
+            pending.extend(cached_children)
+            continue
+        fields: list[ModelField] = []
+        children: list[object] = []
+        for name, field in model.model_fields.items():
+            if output and field.exclude:
+                continue
+            children.append(field.annotation)
+            alias = field.serialization_alias if output else field.validation_alias
+            public_name = alias if aliases and isinstance(alias, str) else name
+            entry: ModelField = {"name": public_name, "type": _model_name(field.annotation) or "None"}
+            if not output:
+                entry["required"] = field.is_required()
+            fields.append(entry)
+        if output:
+            for name, computed in model.model_computed_fields.items():
+                children.append(computed.return_type)
+                fields.append({
+                    "name": computed.alias if aliases and computed.alias else name,
+                    "type": _model_name(computed.return_type) or "None",
+                })
+        cache[key] = fields, children
+        result[label] = fields
+        pending.extend(children)
+    return result
+
+
 class ObservedModels(TypedDict):
+    request_fields: NotRequired[FieldIndex]
+    response_fields: NotRequired[FieldIndex]
     request_models: list[str]
     response_model: str | None
 
@@ -113,12 +179,22 @@ class ObservedModels(TypedDict):
 def observed_models(app: FastAPI) -> dict[tuple[str, str], list[ObservedModels]]:
     """Index registered body and response types without expanding dependency metadata."""
     index: dict[tuple[str, str], list[ObservedModels]] = {}
+    cache: dict[tuple[type[BaseModel], bool, bool], tuple[list[ModelField], list[object]]] = {}
     for route in effective_routes(app):
         if isinstance(route, APIRoute):
+            bodies = request_models(route)
             models: ObservedModels = {
-                "request_models": _body_names(route),
+                "request_models": [_model_name(body) or "None" for body in bodies],
                 "response_model": _model_name(route.response_model),
             }
+            inputs = _model_fields(bodies, output=False, aliases=True, cache=cache)
+            outputs = _model_fields(
+                [route.response_model], output=True, aliases=route.response_model_by_alias, cache=cache,
+            )
+            if inputs:
+                models["request_fields"] = inputs
+            if outputs:
+                models["response_fields"] = outputs
             for method in route.methods or ():
                 index.setdefault((method, route.path), []).append(models)
     return index

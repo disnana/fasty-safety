@@ -22,7 +22,14 @@ class AccessChange(TypedDict):
     after: object
 
 
+class TestTask(TypedDict):
+    condition: str | None
+    case_name: str | None
+    reason: str
+
+
 class DesignChange(TypedDict):
+    next_tests: NotRequired[list[TestTask]]
     method: str
     path: str
     kind: Literal["added", "removed", "changed"]
@@ -67,6 +74,9 @@ def compare_design(app: FastAPI, design: Design, baseline: Path) -> list[DesignC
             after.pop("suggested_cases", None)
             if "observed_models" in before:
                 after["observed_models"] = models.get(key, [])
+            # Equal routes dominate large comparisons. Normalize tuples once per route.
+            if json.dumps({key: before[key] for key in after}, sort_keys=True) == json.dumps(after, sort_keys=True):
+                continue
             fields = sorted(
                 name for name, value in after.items()
                 if json.dumps(before[name], sort_keys=True) != json.dumps(value, sort_keys=True)

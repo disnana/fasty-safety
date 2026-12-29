@@ -27,6 +27,13 @@ The summary lists declared authorization guards by route. Test authors can share
 
 [開発レシピ](https://disnana.github.io/fasty-safety/recipes.html) · [Development recipes](https://disnana.github.io/fasty-safety/en/recipes.html)
 
+## Changes in 0.5.0.dev0 / 0.5.0.dev0 の変更点
+
+- Compare FastAPI body and response types and Pydantic field changes against a reviewed JSON export. Existing 0.4 baselines still compare declarations. Review a new export to enable field comparisons.
+- Read `design_changes[].next_tests` to find pending cases and missing evidence on changed routes. Keep short handlers in the endpoint with `@staticmethod def handler` or use `.bind` for separate, typed functions.
+- 入出力の型と Pydantic のフィールド変更を比較できます。0.4 の基準では従来の宣言を比較します。新しい出力をレビューして基準を更新するとフィールドも比較できます。
+- 変更ルートで未実行のテストや証拠の不足は `design_changes[].next_tests` で確認できます。短い処理はクラス内の静的メソッド、長い処理は `.bind` で分けられます。
+
 ## Changes in 0.4.0 / 0.4.0 の変更点
 
 - FastAPI support expands to `>=0.121,<1`. Inspection and audits account for nested routers, their prefixes, and inherited dependencies across the old and new router implementations.

@@ -8,7 +8,7 @@ from typing import Literal, NotRequired, TypedDict, cast
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-from ._baseline import DesignChange, compare_design
+from ._baseline import DesignChange, TestTask, compare_design
 from ._design_document import EndpointDeclaration, GuardScenario, endpoint_document
 from ._evidence import AuthorizationEvidence, capture_authorization_evidence
 from ._i18n import Language, LanguageSetting, translate
@@ -217,6 +217,46 @@ def _review_denial_state(design: Design | None, run: NilTestAudit | None) -> Sta
             "checked_count": checked, "problems": problems}
 
 
+def _link_test_gaps(
+    changes: list[DesignChange], design: Design, run: NilTestAudit | None, state: StateReview | None,
+) -> None:
+    """Attach only outstanding work to changed routes. Never change the audit verdict."""
+    specs = endpoint_specs(design)
+    problems: dict[tuple[str, str], list[StateProblem]] = {}
+    if state:
+        for issue in state["problems"]:
+            problems.setdefault((issue["method"], issue["path"]), []).append(issue)
+    for change in changes:
+        key = change["method"], change["path"]
+        if change["kind"] == "removed" or (
+            change["kind"] == "changed" and set(change["fields"]) <= {"purpose", "description"}
+        ):
+            continue
+        spec = specs[key]
+        tasks: list[TestTask] = []
+        names = spec.required_authorization_cases()
+        statuses = {name: run.case_statuses.get(name, []) if run else [] for name in names}
+        for name, results in statuses.items():
+            if results == ["passed"]:
+                continue
+            reason = "not_run" if run is None else "missing"
+            if results:
+                reason = "repeated" if len(results) > 1 else "not_passed"
+            tasks.append({"case_name": name, "condition": None, "reason": reason})
+        if run:
+            evidence = {name: run.case_evidence[name] for name in names if name in run.case_evidence}
+            for issue in problems.get(key, []):
+                tasks.append({"condition": issue["condition"], "case_name": issue["case_name"],
+                              "reason": issue["reason"]})
+            if state is None and spec.checks:
+                suggestions = endpoint_document(spec).get("suggested_cases", [])
+                for review in _review_suggestions(suggestions, statuses, evidence):
+                    if review["status"] != "denial_verified":
+                        tasks.append({"case_name": None, "condition": review["condition"], "reason": review["status"]})
+        if tasks:
+            change["next_tests"] = tasks
+
+
 class TargetAuditData(AuditData):
     state_review: NotRequired[StateReview]
     design_changes: NotRequired[list[DesignChange]]
@@ -261,7 +301,7 @@ class TargetAudit:
         if self.design_changes is not None:
             data["design_changes"] = [
                 {"method": item["method"], "path": item["path"], "kind": item["kind"],
-                 "fields": item["fields"]}
+                 "fields": item["fields"], **({"next_tests": item["next_tests"]} if "next_tests" in item else {})}
                 for item in self.design_changes
             ]
         if self.niltest is not None:
@@ -511,6 +551,8 @@ def audit_target(
                 declaration.get("suggested_cases", []), statuses, evidence,
             )
     state_review = _review_denial_state(design, niltest) if config.require_unchanged_on_denial else None
+    if changes and design is not None:
+        _link_test_gaps(changes, design, niltest, state_review)
     return TargetAudit(structure, niltest, state_review=state_review,
                        behavior_required=config.require_behavior_tests or config.require_unchanged_on_denial,
                        design_changes=changes, contexts=contexts, routes=routes)

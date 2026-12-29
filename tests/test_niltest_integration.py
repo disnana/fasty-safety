@@ -126,6 +126,14 @@ def test_reviewed_baseline_reports_changes_separately_from_test_results(tmp_path
     report = json.loads(capsys.readouterr().out)
     assert report["structure_passed"] and report["behavior"] == "passed" and not report["passed"]
     change, = report["design_changes"]
+    assert change.pop("next_tests") == [
+        {"condition": "different_role", "case_name": None, "reason": "unverified"},
+        {"condition": "missing_permission", "case_name": None, "reason": "unverified"},
+    ]
+    assert main([*args, "--summary"]) == 1
+    pending, = json.loads(capsys.readouterr().out)["design_changes"]
+    assert {task["case_name"] for task in pending["next_tests"]} == set(row["required_authorization_cases"])
+    assert {task["reason"] for task in pending["next_tests"]} == {"not_run"}
     access = change.pop("access_changes")
     assert change == {"method": "GET", "path": "/admin/report", "kind": "changed", "fields": ["checks"]}
     assert access["checks"]["before"][-1]["required_permission"] == "report:export"
@@ -347,6 +355,34 @@ def test_state_gate_reviews_each_denial_across_outputs(monkeypatch, capsys, comp
             "method": "GET", "path": "/admin/report", "condition": "different_role",
             "case_name": "GET /admin/report [forbidden]", "reason": reason,
         }])
+
+
+def test_next_tests_identifies_only_the_changed_routes_state_gap(monkeypatch, capsys, tmp_path):
+    from docs.examples import denial_state
+
+    monkeypatch.setattr(_config, "_MODE", "test")
+    record = denial_state.record_authorization_evidence
+
+    def omit_member_comparison(name, **evidence):
+        if evidence["condition"] == "different_role":
+            evidence.pop("state_unchanged")
+        record(name, **evidence)
+
+    monkeypatch.setattr(denial_state, "record_authorization_evidence", omit_member_comparison)
+    data = json.loads(export_design(denial_state.app, format="json"))
+    data["endpoints"][0]["checks"][0]["required_role"] = "previous"
+    baseline = tmp_path / "before.json"
+    baseline.write_text(json.dumps(data))
+    module = denial_state.__name__
+    assert main(["audit", f"{module}:app", "--config", f"{module}:CIConfig",
+                 "--baseline", str(baseline), "--niltest", f"{module}:run_cases", "--summary"]) == 1
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["application"]["behavior"] == "passed"
+    change, = summary["design_changes"]
+    assert change["next_tests"] == [{
+        "condition": "different_role", "case_name": "POST /admin/publish [forbidden]",
+        "reason": "missing_comparison",
+    }]
 
 
 def test_state_gate_requires_runner_and_denials_even_when_cases_pass(monkeypatch, capsys):
