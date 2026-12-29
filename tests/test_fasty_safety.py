@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from enum import StrEnum
 import json
+from importlib.metadata import version
 from types import ModuleType
 from typing import Annotated
 
@@ -25,6 +26,48 @@ def quiet_app(**kwargs):
     app = FastAPI(openapi_url=None, **kwargs)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["testserver"])
     return app
+
+
+def test_compact_inspection_tracks_declared_sources_and_keeps_distinct_calls(monkeypatch, capsys):
+    from fastapi import Cookie
+    from fasty_safety import cli
+
+    class Body(BaseModel):
+        value: str
+
+    def make():
+        def load(request: Request, token: str = Header("private-header"), sid: str = Cookie("private-cookie")):
+            return None
+        return load
+
+    first = make()
+    app = quiet_app()
+
+    @app.post("/items/{item}", dependencies=[Depends(first), Depends(first), Depends(make())])
+    def write(item: int, body: Body, q: str = "private-query", other=Depends(first, use_cache=False)):
+        return {}
+
+    monkeypatch.setattr(cli, "load_app", lambda _: app)
+    assert main(["inspect", "example:app", "--compact"]) == 0
+    raw = capsys.readouterr().out
+    assert "private-" not in raw
+    data = json.loads(raw)
+    route, = data["routes"]
+    assert route["dependencies"] == [0, 0, 1, 2]
+    assert [d["use_cache"] for d in data["dependency_catalog"]] == [True, True, False]
+    assert {x["source"] for x in route["input_sources"]} == {"path", "query", "body"}
+    assert {x["source"] for x in data["dependency_catalog"][0]["input_sources"]} == {
+        "request", "cookie", "header",
+    }
+    assert inspect(app).routes[0].dependencies[0].input_sources[0].name == "token"
+    for lang, heading in (("ja", "依存関数"), ("en", "Dependencies")):
+        assert main(["inspect", "example:app", "--text", "--lang", lang]) == 0
+        text = capsys.readouterr().out
+        assert heading in text and "POST /items/{item}" in text
+        assert "header:token" in text and "use_cache=False" in text
+        assert "private-" not in text
+    with pytest.raises(SystemExit):
+        main(["inspect", "example:app", "--compact", "--text"])
 
 
 def test_inspects_nested_dependencies_and_basic_settings():
@@ -294,8 +337,11 @@ def test_standard_owner_check_fails_closed_and_audits_identity_sources():
     assert owner_check["actor_id_source"].endswith(".actor_id")
     assert owner_check["owner_id_source"].endswith(".owner_id")
     assert [case["condition"] for case in document["endpoints"][0]["suggested_cases"]] == [
-        "different_owner", "missing_owner",
+        "different_owner", "missing_owner", "missing_actor",
     ]
+    assert document["endpoints"][0]["suggested_cases"][2]["requirement"] == owner_check["actor_id_source"]
+    assert "Return no authenticated actor ID" in export_design(app, format="md", language="en")
+    assert "認証済みの本人 ID" in export_design(app, format="md", language="ja")
 
     app.dependency_overrides[owner_id] = lambda: None
     findings = audit(app, language="en").findings
@@ -303,15 +349,16 @@ def test_standard_owner_check_fails_closed_and_audits_identity_sources():
     assert "owner_id" in findings[0].message
 
 
-def test_missing_actor_and_owner_dependencies_reject_the_http_request():
+@pytest.mark.parametrize(("actor", "owner"), [(None, None), (None, 1), (1, None)])
+def test_missing_identity_rejects_the_http_request(actor, owner):
     def authenticate() -> None:
         pass
 
-    def actor_id() -> None:
-        return None
+    def actor_id() -> int | None:
+        return actor
 
-    def owner_id() -> None:
-        return None
+    def owner_id() -> int | None:
+        return owner
 
     class Resource(Endpoint, method=GET, path="/owned"):
         auth = Auth.REQUIRED
@@ -403,7 +450,114 @@ def test_registers_and_inspects_a_typed_request_and_response():
         assert response.json() == {"name": "fasty-safety"}
 
 
+def test_annotation_only_models_are_reviewable_without_redeclaring_them(tmp_path):
+    from fasty_safety._baseline import compare_design
+
+    class Body(BaseModel):
+        name: str
+
+    class Echo(Endpoint, method=POST, path="/echo"):
+        auth = Auth.PUBLIC
+
+    @Echo.bind
+    def echo(body: Body) -> list[Body]:
+        return [body]
+
+    app = quiet_app()
+    register(app, Echo)
+    data = json.loads(export_design(app, format="json", include_audit=False))
+    row, = data["endpoints"]
+    assert row["request"] is row["response"] is None
+    observed, = row["observed_models"]
+    body, = observed["request_models"]
+    assert body.endswith(".Body")
+    assert observed["response_model"] == inspect(app).routes[0].response_model == f"builtins.list[{body}]"
+    assert "Observed response model" in export_design(app, format="md", language="en")
+
+    baseline = tmp_path / "design.json"
+    baseline.write_text(json.dumps(data))
+    assert compare_design(app, Echo, baseline) == []
+    observed["response_model"] = "builtins.list[builtins.str]"
+    baseline.write_text(json.dumps(data))
+    change, = compare_design(app, Echo, baseline)
+    assert change["fields"] == ["observed_models"]
+    assert change["model_changes"]["before"] == [observed]
+    assert change["model_changes"]["after"][0]["response_model"] == f"builtins.list[{body}]"
+    del row["observed_models"]
+    baseline.write_text(json.dumps(data))
+    assert compare_design(app, Echo, baseline) == []
+
+
+def test_fields_detect_same_name_drift_without_values_or_excluded_outputs(tmp_path):
+    from typing import Literal
+    from pydantic import Field, computed_field
+    from fasty_safety._baseline import compare_design
+
+    class Item(BaseModel):
+        label: str = Field(alias="title", examples=["private-example"])
+        kind: Literal["private-choice"] = "private-choice"
+        secret: str = Field(default="private-default", exclude=True)
+        counter: int = Field(default_factory=lambda: pytest.fail("default factory executed"))
+
+        @computed_field
+        @property
+        def length(self) -> int:
+            return len(self.label)
+
+    class Payload(BaseModel):
+        items: list[Item]
+
+    class Echo(Endpoint, method=POST, path="/echo"):
+        auth = Auth.PUBLIC
+
+        @staticmethod
+        def handler(body: Payload) -> Payload:
+            return body
+
+    app = quiet_app()
+    register(app, Echo)
+    raw = export_design(app, format="json")
+    assert "private-" not in raw
+    data = json.loads(raw)
+    model, = data["endpoints"][0]["observed_models"]
+    key = f"{Item.__module__}.{Item.__qualname__}"
+    inputs = model["request_fields"][key]
+    assert inputs[0] == {"name": "title", "type": "builtins.str", "required": True}
+    assert inputs[1]["required"] is False
+    outputs = model["response_fields"][key]
+    assert [field["name"] for field in outputs] == ["title", "kind", "counter", "length"]
+    outputs.pop()
+    baseline = tmp_path / "before.json"
+    baseline.write_text(json.dumps(data))
+    change, = compare_design(app, Echo, baseline)
+    assert change["fields"] == ["observed_models"]
+    assert change["model_changes"]["before"] != change["model_changes"]["after"]
+
+
+def test_generic_model_names_redact_literal_values():
+    from typing import Generic, Literal, TypeVar
+    from fasty_safety.inspection import _model_name
+
+    T = TypeVar("T")
+
+    class Envelope(BaseModel, Generic[T]):
+        data: T
+
+    name = _model_name(Envelope[Literal["private-value"]])
+    assert "private-value" not in name
+    assert "Envelope" in name
+
+
 def test_registration_is_atomic_and_invalidates_cached_openapi():
+    # The legacy FastAPI encoder checks v1 models via Pydantic's __fields__ shim.
+    if version("fastapi").startswith("0.121.") and version("pydantic").startswith("2.9."):
+        import warnings
+        from pydantic.warnings import PydanticDeprecatedSince20
+
+        warnings.filterwarnings(
+            "ignore", "The `__fields__` attribute is deprecated",
+            PydanticDeprecatedSince20, r"pydantic\.main$",
+        )
     class First(Endpoint):
         method = GET
         path = "/first"
@@ -763,6 +917,7 @@ def test_cli_exports_an_explicit_design_without_assuming_authentication(tmp_path
     assert main([*args, "--design", "export_service", "--check", "--lang", "ja"]) == 1
     report = json.loads(capsys.readouterr().out)["audit"]
     assert not report["passed"]
+    assert report["structure_passed"] is False and report["behavior"] == "not_run"
     assert any(finding["message"] == "設計で宣言したルートが登録されていません。" for finding in report["findings"])
     assert main([*args, "--design", "export_service", "--no-audit"]) == 0
     assert "audit" not in json.loads(capsys.readouterr().out)

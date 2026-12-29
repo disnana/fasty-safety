@@ -31,8 +31,13 @@ The trial app disables Swagger UI, ReDoc and OpenAPI and allows the hosts `local
 | `POST /refresh [forbidden]` | Requests for another account and another session each return `401`. After each refusal, both session rows stay unchanged in memory and on-disk SQLite. The owner can still refresh. |
 | `POST /refresh [allowed]` | The owner can refresh and the response identifies the correct user. |
 | `Refresh invalidates previous session credentials` | Refresh invalidates the old credentials and the new access credential works. |
+| `Refresh rejects a missing owner ID without changing the session` | Missing input returns 422. |
+| `Ownership guard rejects an unresolved owner without changing the session` | Unresolved owner ID returns 401. |
+| `Ownership guard rejects an unresolved actor without changing the session` | Unresolved actor ID returns 401. |
 | `Concurrent refresh accepts the previous credential only once` | Two simultaneous requests using the same old credential produce one `200` and one `401`. |
 
 Local pytest runs against an in-process client by default. The regression suite can run without the live server or its database. Set `E2E_BASE_URL` explicitly to run the integration cases against a dedicated test server.
 
 To try the same integration pattern, use the [runnable NilTest example](../examples/niltest_authorization.py) and the [authorization test guide](authorization-testing.md).
+
+With `require_unchanged_on_denial = True`, 19 cases produced 15 verified comparisons of session rows or report grants. Omitting the `missing_actor` comparison left all 19 cases passing but failed the audit with `missing_comparison`.

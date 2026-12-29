@@ -37,6 +37,10 @@ def translate(language: Language, text: str, **values: str | int) -> str:
 
 
 _JA = {
+    "Registered routes": "登録ルート",
+    "Middleware": "ミドルウェア",
+    "Inputs": "入力元",
+    "Models": "モデル",
     "Missing response model.": "レスポンスモデルがありません。",
     "FastAPI has no response model for this route.": "FastAPI に応答モデルが登録されていません。",
     "Declare a response model or document a scoped exception for a raw response.": "応答モデルを指定するか、直接返す応答には場所を限定した除外理由を記載してください。",
@@ -80,10 +84,17 @@ _JA = {
     "Use a different role from {value}.": "{value} 以外のロールにする。",
     "Omit the grant {value}.": "権限 {value} を外す。",
     "Use another owner from {value}.": "{value} から別の所有者 ID を返す。",
+    "Return no authenticated actor ID from {value}.": "{value} から認証済みの本人 ID を取得できない状態にする。",
     "Return no owner from {value}.": "{value} から所有者 ID を取得できない状態にする。",
+    "(same recorded fields)": "（記録したフィールドは同じ）",
     "Application audit": "アプリの構造監査",
     "Structural audit: {status}": "構造監査: {status}",
     "Behavior tests: {status}": "挙動テスト: {status}",
+    "Denial state checks: {status}": "拒否後の状態維持: {status}",
+    "missing_comparison": "状態比較の記録なし",
+    "state_changed": "状態が変化",
+    "unverified_denial": "拒否の確認不足",
+    "ambiguous_denial": "拒否条件を特定できません",
     "Behavior tests are required. Provide a NilTest runner.": "挙動テストは必須です。NilTest ランナーを指定してください。",
     "Passed": "合格",
     "Failed": "不合格",

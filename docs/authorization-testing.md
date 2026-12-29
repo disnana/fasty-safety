@@ -58,4 +58,47 @@ CLI の `--config module:CIConfig`、または pytest の `--fasty-safety-config
 
 ## 拒否テストの候補を探す
 
-`fasty-safety export docs.examples.niltest_authorization:app --format md` でチェックリストを表示します。JSON の各ルートでは `suggested_cases` を参照します。ロール違い、権限不足、所有者違い、所有者 ID の欠落を標準ガードから導きます。他の条件を満たしたまま一つずつ変えます。候補は実行前の提案です。必須化するには実リクエストのケースを書き、名前を `authorization_cases` に加えます。
+`fasty-safety export docs.examples.niltest_authorization:app --format md` でチェックリストを表示します。JSON の各ルートでは `suggested_cases` を参照します。ロール違い、権限不足、所有者違い、所有者 ID の欠落、認証済みの本人 ID の欠落を標準ガードから導きます。他の条件を満たしたまま一つずつ変えます。候補は実行前の提案です。必須化するには実リクエストのケースを書き、名前を `authorization_cases` に加えます。
+
+`require_owner` では、有効な入力と認証済みの資格情報を使い、テスト中の1リクエストだけ `actor_id` の取得結果を `None` にします。所有者 ID は正常なままにし、取得関数が呼ばれたこと、拒否されたこと、保存状態が変わらないことを検証します。差し替えを戻して同じ資格情報で再試行し、成功も確認します。観測した拒否は `record_authorization_evidence` の `condition="missing_actor"` で記録します。未認証の `anonymous` や所有者側の `missing_owner` は別の条件です。
+
+## JSON 用の証拠を記録する {#record-evidence}
+
+NilTest のケース内で、すでに送ったリクエストのステータスと、テストで比較した状態を記録できます。
+
+```python
+from fasty_safety.niltest import record_authorization_evidence
+
+record_authorization_evidence(
+    refresh_forbidden_case,
+    condition="different_owner",
+    http_statuses=(response.status_code,),
+    state_unchanged=(before == after),
+)
+```
+
+値は従来どおり NilTest の期待結果でも検証します。`audit --context ... --niltest ...` は、一意に実行された必須ケースにこの記録を結び付けます。入力、レスポンス本文、ヘッダー、DB の内容は自動で取り込みません。ケース名や設計の説明文にも資格情報を入れないでください。記録が存在しても、判定は `case_statuses` で確認します。
+
+## 拒否後の状態維持を必須にする {#denial-state}
+
+```python
+from fasty_safety import Config
+
+
+class CIConfig(Config):
+    require_unchanged_on_denial = True
+```
+
+上記の CLI・pytest の設定で有効にします。既定は無効で、有効にすると NilTest ランナーも必須です。リクエスト前に保護対象の値をコピーし、書き込みの完了を待って再取得します。上の例のように比較結果を `state_unchanged` に渡します。監査ログへの追記など、意図した変化は比較対象から外します。
+
+- 必須の `anonymous`・`forbidden` と標準ガードの各候補に 401・403 の証拠が必要です。標準ガードには具体的な条件名を、独自の拒否には `forbidden` を使います。
+- 必須ケースに記録した拒否（401・403・422）ごとに比較が必要です。422 だけではガードの拒否を確認できません。成功した書き込みを含む `concurrent` の観測は対象外です。
+- 任意名の独自ケースは記録がないと拒否と特定できません。明示的に記録してください。比較範囲と結果はテストが提供します。監査側で DB を直接検査する機能はありません。
+
+[JSON の読み方](recipes.md#state-review) · [試験アプリの検証例](validation.md)
+
+リポジトリ直下で `NILTEST_MODE=test` を設定し、[版番号を更新する例](examples/denial_state.py) を実行します。管理者だけが更新でき、3 ケースが成功し、拒否後の比較は `state_review.checked_count` が 2 になります。
+
+```sh
+fasty-safety audit docs.examples.denial_state:app --config docs.examples.denial_state:CIConfig --niltest docs.examples.denial_state:run_cases --json
+```

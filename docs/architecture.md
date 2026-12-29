@@ -37,6 +37,7 @@ Markdown や JSON の設計書には、宣言と構造監査の結果を記録�
 | --- | --- | --- |
 | `mode = Mode.STRICT` | `protect()` が組み込む lifespan | 起動時に残る指摘で `AuditError`。lifespan の実行が必要 |
 | `strict_ignores = True` | 構造監査を行う全経路 | 理由と対象箇所を必須にし、ルール ID と場所の組で抑制 |
+| `require_unchanged_on_denial = True` | CLI / pytest | [拒否後の状態維持を必須にする](authorization-testing.md#denial-state) |
 | `require_behavior_tests = True` | CLI の audit と pytest の監査項目 | ランナーを省略すると `behavior=not_run` で総合判定が失敗 |
 
 例外の理由はレビュー用です。同じルールと場所に複数の指摘があればまとめて抑制されます。起動後にルートを追加した場合は再度監査してください。

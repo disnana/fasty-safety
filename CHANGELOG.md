@@ -1,6 +1,36 @@
 # 変更履歴 / Changelog
 
-## 0.3.0 — リリース準備中 / Unreleased
+## 0.5.0
+
+- 端末でルート、入力元、依存関数を日英表示。Read routes, inputs and dependency trees with `inspect --text --lang ja` or `--lang en`.
+- `.bind` の引数と戻り値を `ParamSpec` で明示。Preserve parameter names and return types for typed handlers.
+- 固定パスの監査を高速化し、設計 JSON を 1 ルート 1 行に圧縮。Reuse declarations within one audit and keep schema v1 compatible.
+
+- `inspect --compact` で依存を参照形式にし、各関数の入力元を表示。Inspect declared input sources and compact repeated dependency declarations.
+- 入力の最小・最大長とモデル差分を `model_delta` に表示。全体の比較は `--verbose`。Review length constraints and concise model changes, with full details via `--verbose`.
+- 監査失敗の `reasons` と設計出力の `audit.behavior` を追加。Distinguish failure reasons and identify unexecuted behavior tests in exports.
+
+- 同名の Pydantic モデルでフィールドの増減、型、入力の必須性、単純な別名の変更を検出。Track field names, types, input requirements and simple aliases inside models.
+- `design_changes[].next_tests` に未実行・失敗・不足した証拠を表示。Link changed routes to outstanding tests and evidence gaps.
+- 静的な `handler` と `.bind` の公開例を mypy と Pyright で確認。Check both inline static handlers and separate typed handlers with mypy and Pyright.
+
+- 登録済みの入出力型を設計出力に含め、型注釈に由来する変更も基準と照合します。Track FastAPI's registered body and response types in design exports and baseline comparisons.
+
+## 0.4.0
+
+- `require_unchanged_on_denial` で拒否後の状態比較を必須化し、`state_review` で記録漏れと変化を区別。Require unchanged state after denial and distinguish missing comparisons from reported changes.
+- 所有権チェックに認証後の本人 ID 欠落を表す `missing_actor` を追加。Track missing authenticated actor IDs separately in ownership test suggestions and evidence.
+- `audit --summary` で指摘と設計差分の概要を JSON 出力。Add a compact JSON index of findings and design changes via `audit --summary`.
+- AI や CI が必須ケースの未実行・重複・未成功を区別できるように、ルート JSON に `case_review` を追加。Add `case_review` to distinguish missing, repeated, and non-passing required cases in route JSON.
+- 複数の `--context` で、構造監査と NilTest を一度ずつ実行し、指定ルートの詳細をまとめて出力。Repeat `--context` to collect several routes in one structural audit and one NilTest run.
+- `--summary` に認可ルートの選択用一覧を追加。任意に記録した HTTP ステータスと状態比較を `case_evidence` で確認可能。Add route selection metadata and opt-in NilTest evidence with status codes and state comparisons.
+- `suggestion_review` で拒否テスト候補と証拠を照合し、認証・認可上の拒否と HTTP 422 を区別。Link suggested cases to recorded evidence and distinguish HTTP 422 from authentication or authorization denial.
+- 同じ拒否条件に対する入力検証と認可ガードの証拠を別々のケース名で表示。Keep input validation and guard denial evidence separate for the same suggestion.
+
+- FastAPI の新旧ルーターと依存関係の取得方法に対応し、NilTest の上限を緩和。Support both eager and lazy router inclusion and allow NilTest 1.x from 1.2.1.
+- MIT ライセンス、非公開報告窓口、貢献ガイドを追加。Add the MIT license, private reporting and contributor guidance.
+
+## 0.3.0
 
 - 公開理由と応答モデルの任意監査、標準ガード別の拒否テスト候補、認可変更の前後比較、ルート単位の JSON 出力を追加しました。
 - Added optional public purpose and response model audits, suggested denial tests, access change details and route-scoped JSON via `audit --context METHOD PATH`.

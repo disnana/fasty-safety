@@ -54,4 +54,47 @@ The coverage check requires each declared case to run exactly once and the NilTe
 
 ## Find denial test ideas
 
-Run `fasty-safety export docs.examples.niltest_authorization:app --format md` for a checklist or read each route's `suggested_cases` in JSON. Standard guards suggest a different role, missing permission, different owner or missing owner ID. Vary one condition while satisfying the others. To enforce a suggestion, implement a request test and add its name to `authorization_cases`.
+Run `fasty-safety export docs.examples.niltest_authorization:app --format md` for a checklist or read each route's `suggested_cases` in JSON. Standard guards suggest a different role, missing permission, different owner, missing owner ID or missing authenticated actor ID. Vary one condition while satisfying the others. To enforce a suggestion, implement a request test and add its name to `authorization_cases`.
+
+For `require_owner`, send valid input with valid credentials. Make only the `actor_id` resolver return `None` for one test request. Keep the owner ID available and verify that the resolver ran, the request was denied and stored state stayed unchanged. Restore the resolver and verify that the same credentials still work. Record the denial with `record_authorization_evidence` using `condition="missing_actor"`. An unauthenticated request (`anonymous`) and a missing owner ID (`missing_owner`) cover separate conditions.
+
+## Record evidence for JSON consumers {#record-evidence}
+
+Inside a NilTest case, record the observed status and the result of a state comparison performed by the test.
+
+```python
+from fasty_safety.niltest import record_authorization_evidence
+
+record_authorization_evidence(
+    refresh_forbidden_case,
+    condition="different_owner",
+    http_statuses=(response.status_code,),
+    state_unchanged=(before == after),
+)
+```
+
+Keep checking these values against NilTest expectations. `audit --context ... --niltest ...` attaches the observation to a required case with exactly one result. The recorder accepts a fixed condition, HTTP status codes, and an optional boolean. It does not collect inputs, response bodies, headers, or database contents. Keep credentials out of case names and design descriptions. Read `case_statuses` for the case verdict.
+
+## Require unchanged state after denial {#denial-state}
+
+```python
+from fasty_safety import Config
+
+
+class CIConfig(Config):
+    require_unchanged_on_denial = True
+```
+
+Use this opt-in setting with the CLI or pytest config above. It requires a NilTest runner. Capture an immutable snapshot of protected data before each request and read it again after pending writes complete. Pass the comparison to `state_unchanged` as shown above. Choose the fields that must stay unchanged, excluding expected changes such as audit log entries.
+
+- Provide separate 401/403 evidence for required `anonymous` and `forbidden` cases and every standard guard suggestion. Use the specific condition for standard guards and `forbidden` for a custom denial.
+- Every recorded denial (401, 403 or 422) in a required case needs its own comparison. A 422 cannot establish guard denial. A concurrent observation including a successful write is excluded.
+- A custom case without evidence does not identify itself as a denial. Record it explicitly. The runner supplies the comparison and chooses the data. The audit does not inspect the database.
+
+Read [the JSON verdict](recipes.md#state-review) or [the trial app results](validation.md).
+
+Run the [revision example](../examples/denial_state.py) from the repository root with `NILTEST_MODE=test`. Only the admin can increment the revision. Expect three passing cases and `state_review.checked_count` of 2.
+
+```sh
+fasty-safety audit docs.examples.denial_state:app --config docs.examples.denial_state:CIConfig --niltest docs.examples.denial_state:run_cases --json
+```
