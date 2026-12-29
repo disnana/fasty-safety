@@ -24,6 +24,8 @@ Audit messages and design exports support Japanese and English. Finding IDs and 
 | SEC004–SEC006 | Debug mode, broad CORS configuration, and the app-level host allowlist |
 | SEC008–SEC010 | Undeclared authentication intent, missing dependencies, and routes without a matching design |
 | SEC013–SEC014 | Conflicting requirements, overridden dependencies, and access declarations without a matching guard |
+| SEC015 | Missing public purpose when `require_public_purpose` is enabled |
+| DES003 | Missing FastAPI response model when `require_response_model` is enabled |
 | DES001–DES002 | Missing routes and differences in models, status codes, deprecation, or path parameters |
 | INS001–INS002 | Routes outside the HTTP audit and earlier routes that can handle the same request |
 

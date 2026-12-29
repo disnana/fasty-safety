@@ -54,3 +54,30 @@ fasty-safety export main:app --format md --check
 ```
 
 レビュー表と構造監査を表示します。以前の設計との差を CI や AI で扱う場合は、[設計差分の確認](baseline.md) に進んでください。
+
+## 公開理由や応答モデルの書き忘れを防ぎたい
+
+以下を `policy.py` に保存します。
+
+```python
+from fasty_safety import Config
+
+
+class Review(Config):
+    require_public_purpose = True
+    require_response_model = True
+```
+
+```sh
+fasty-safety audit main:app --config policy:Review
+```
+
+同梱アプリでは `/ping` と `/status` の公開理由が未記入なので `SEC015` が出ます。各クラスの `purpose` に理由を記載します。応答モデルの設定漏れは `DES003` です。[判定条件](architecture.md)
+
+## AI に一つのルートだけ渡したい
+
+```sh
+fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/report
+```
+
+設計、ハンドラー名、依存関係、拒否テスト候補を JSON にまとめます。[差分とテスト結果も含める](baseline.md)

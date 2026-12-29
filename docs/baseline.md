@@ -35,3 +35,18 @@ python -m pytest --fasty-safety-app main:app --fasty-safety-baseline reviewed.js
 ```
 
 まず `method` と `path` で対象を特定し、前後の JSON の `fields` に挙がった項目を比較します。変更の種類は `added`、`removed`、`changed` です。ルートの並び順や監査メッセージは比較対象外です。各宣言の説明文、関数名、依存の順番も差分になります。関数内部の変更は [NilTest](authorization-testing.md) で確認します。
+
+## 変更の影響とテスト結果をまとめる
+
+`--baseline` で既存ルートの認証、認可チェック、依存関係、必須ケースが変わると `access_changes` に変更項目ごとの `before` と `after` が入ります。基底クラスの変更は影響する各ルートに現れます。
+
+[NilTest の環境設定](authorization-testing.md) 後、レビュー済みのサンプルで実行します。
+
+```sh
+fasty-safety export docs.examples.niltest_authorization:app --format json --output report.json --check
+fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/report --baseline report.json --niltest docs.examples.niltest_authorization:run_authorization_cases
+```
+
+`--context` は宣言どおりのメソッドとパスを指定します。変数を含むパスは `'/posts/{post_id}'` のように引用します。JSON の `application` と終了コードは全体、`context`、`findings`、`design_changes` は対象ルートの詳細です。ほかのルートに原因がある場合は `--context` を外して `--json` で確認します。
+
+`case_statuses` は未実行なら `null`、実行時は必須ケース名ごとの結果配列です。空配列は該当名の実行がないことを示します。ケースの入力と応答本文は含みません。

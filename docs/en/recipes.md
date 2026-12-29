@@ -54,3 +54,30 @@ fasty-safety export main:app --format md --check
 ```
 
 Read the review table and structural findings. For automated comparisons in CI or AI tools, see [design changes](baseline.md).
+
+## Require public purposes and response models
+
+Save the following as `policy.py`.
+
+```python
+from fasty_safety import Config
+
+
+class Review(Config):
+    require_public_purpose = True
+    require_response_model = True
+```
+
+```sh
+fasty-safety audit main:app --config policy:Review
+```
+
+The bundled app reports `SEC015` on `/ping` and `/status`. Document public access in each class's `purpose`. Missing response models produce `DES003`. [Rule details](architecture.md)
+
+## Share a single route with an AI tool
+
+```sh
+fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/report
+```
+
+This returns JSON with the declaration, handler name, dependencies and suggested denial tests. [Include changes and test results](baseline.md)

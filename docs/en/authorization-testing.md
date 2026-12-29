@@ -51,3 +51,7 @@ The coverage check requires each declared case to run exactly once and the NilTe
 [See the trial application checks](validation.md)
 
 [Share paths and authentication](recipes.md) · [Check design changes](baseline.md)
+
+## Find denial test ideas
+
+Run `fasty-safety export docs.examples.niltest_authorization:app --format md` for a checklist or read each route's `suggested_cases` in JSON. Standard guards suggest a different role, missing permission, different owner or missing owner ID. Vary one condition while satisfying the others. To enforce a suggestion, implement a request test and add its name to `authorization_cases`.

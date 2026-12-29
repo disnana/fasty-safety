@@ -14,7 +14,7 @@
 
 ## 実際に確認する挙動
 
-試験アプリは Swagger UI、ReDoc、OpenAPI を無効にし、ホストを `localhost`、`127.0.0.1`、`testserver` に限定しています。起動時は `Mode.STRICT`、試験時はさらに `require_behavior_tests = True` を使い、構造監査の除外は設定していません。
+試験アプリは Swagger UI、ReDoc、OpenAPI を無効にし、ホストを `localhost`、`127.0.0.1`、`testserver` に限定しています。起動時は `Mode.STRICT`、試験時はさらに `require_behavior_tests = True` を使い、公開理由と応答モデルも監査します。JSON の7ルートには応答モデルを設定し、HTML ファイルを返す `GET /` だけを `DES003` から除外しています。
 
 - 未認証の利用者は、自分の情報の取得、ログアウト、資格情報の更新ができない。
 - ログアウト後は、同じセッションのアクセスと更新の両方が拒否される。

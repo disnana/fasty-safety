@@ -42,3 +42,10 @@ Each registration or audit builds its own literal path index and dynamic pattern
 The reason documents an exception for reviewers. All findings sharing the rule and location are filtered together. Audit again after adding routes at runtime.
 
 NilTest integration requires each required name exactly once and a successful overall run. Each case defines which HTTP methods, paths, responses and state changes it verifies. [Guard usage](guards.md) · [Examples](examples.md)
+
+## Optional audit rules
+
+Both default to off. [Configuration example](recipes.md)
+
+- `SEC015` reports a missing or blank effective `purpose` on matched public declarations. Inherited purposes count. Reviewers evaluate the justification.
+- `DES003` checks for a registered FastAPI `response_model`, including inferred return models. It skips HEAD, 1xx, 204, 205 and 304. Use a scoped `Ignore` for file or stream responses. Check actual response fields in request tests.

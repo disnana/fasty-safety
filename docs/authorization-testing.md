@@ -55,3 +55,7 @@ CLI の `--config module:CIConfig`、または pytest の `--fasty-safety-config
 ここで確認できる 100% は、宣言した必須ケースの実行と成功です。未知の入力やデプロイ環境を含むサービス全体の安全性は、この範囲から判断できません。
 
 [共通の認証と URL をまとめる](recipes.md) · [設計差分の確認](baseline.md)
+
+## 拒否テストの候補を探す
+
+`fasty-safety export docs.examples.niltest_authorization:app --format md` でチェックリストを表示します。JSON の各ルートでは `suggested_cases` を参照します。ロール違い、権限不足、所有者違い、所有者 ID の欠落を標準ガードから導きます。他の条件を満たしたまま一つずつ変えます。候補は実行前の提案です。必須化するには実リクエストのケースを書き、名前を `authorization_cases` に加えます。

@@ -35,3 +35,18 @@ Example JSON excerpt after changing the report guard.
 ```
 
 Locate each endpoint by `method` and `path`, then compare the listed `fields` in the two exports. Kinds are `added`, `removed` and `changed`. Endpoint order and audit messages are excluded. Description text, callable names and dependency order count as changes. Use [NilTest](authorization-testing.md) to check behavior inside functions.
+
+## Combine impact and test results
+
+When authentication, checks, dependencies or required cases change on an existing route, `--baseline` includes `before` and `after` for each affected field under `access_changes`. Shared base changes appear on every affected route.
+
+[Set up NilTest](authorization-testing.md) and run these commands with the reviewed sample.
+
+```sh
+fasty-safety export docs.examples.niltest_authorization:app --format json --output report.json --check
+fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/report --baseline report.json --niltest docs.examples.niltest_authorization:run_authorization_cases
+```
+
+Pass the declared method and path to `--context`. Quote templates such as `'/posts/{post_id}'`. The exit code and `application` cover the whole app. The route details are in `context`, `findings` and `design_changes`. Run with `--json` alone to investigate issues elsewhere.
+
+`case_statuses` is null before a run. For a declared route it lists each required name and its statuses. An empty array means no matching execution. Inputs and response bodies are omitted.

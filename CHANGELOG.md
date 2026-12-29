@@ -2,6 +2,9 @@
 
 ## 0.3.0 — リリース準備中 / Unreleased
 
+- 公開理由と応答モデルの任意監査、標準ガード別の拒否テスト候補、認可変更の前後比較、ルート単位の JSON 出力を追加しました。
+- Added optional public purpose and response model audits, suggested denial tests, access change details and route-scoped JSON via `audit --context METHOD PATH`.
+
 - 共通基底クラスの `Endpoint.prefix` で URL をまとめられます。登録、監査、設計出力、NilTest は結合後のパスを使います。
 - `audit --baseline` と pytest の `--fasty-safety-baseline` で、レビュー済み JSON からの変更を検出できます。差分があると総合判定が失敗し、JSON に `design_changes` が入ります。
 - 登録と監査のたびに固定パスの索引を作り、動的ルートの照合に使うパターンと代表値を再利用します。

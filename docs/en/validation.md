@@ -14,7 +14,7 @@ The library is exercised against a local FastAPI service with session authentica
 
 ## Behavior covered
 
-The trial app disables Swagger UI, ReDoc and OpenAPI and allows the hosts `localhost`, `127.0.0.1` and `testserver`. It uses `Mode.STRICT` at startup and adds `require_behavior_tests = True` for tests. The structural audit has no exceptions.
+The trial app disables Swagger UI, ReDoc and OpenAPI and allows the hosts `localhost`, `127.0.0.1` and `testserver`. It uses `Mode.STRICT` at startup and adds `require_behavior_tests = True` for tests. The audit checks public purposes and response models. Seven JSON routes have response models. Only the HTML file response at `GET /` is exempt from `DES003`.
 
 - Anonymous requests cannot read the current user, log out, or refresh a session.
 - Logout revokes both access and refresh for the session.
