@@ -33,7 +33,7 @@ class AuthorizationDeclaration(TypedDict):
 
 
 class GuardScenario(TypedDict):
-    condition: Literal["different_role", "missing_permission", "different_owner", "missing_owner"]
+    condition: Literal["different_role", "missing_permission", "different_owner", "missing_owner", "missing_actor"]
     requirement: str
     expected: Literal["deny"]
 
@@ -52,6 +52,8 @@ def guard_scenarios(checks: list[DependencyDeclaration]) -> list[GuardScenario]:
             source = check["owner_id_source"]
             cases.append({"condition": "different_owner", "requirement": source, "expected": "deny"})
             cases.append({"condition": "missing_owner", "requirement": source, "expected": "deny"})
+        if "actor_id_source" in check:
+            cases.append({"condition": "missing_actor", "requirement": check["actor_id_source"], "expected": "deny"})
     return cases
 
 
@@ -262,6 +264,7 @@ def render_markdown(document: DesignDocument, language: Language, report: AuditR
                 "different_role": "Use a different role from {value}.",
                 "missing_permission": "Omit the grant {value}.",
                 "different_owner": "Use another owner from {value}.",
+                "missing_actor": "Return no authenticated actor ID from {value}.",
                 "missing_owner": "Return no owner from {value}.",
             }
             for scenario in item["suggested_cases"]:

@@ -12,6 +12,7 @@ from docs.examples import niltest_authorization
 from docs.examples.niltest_authorization import AdminReport, app, run_authorization_cases
 from fasty_safety import GET, export_design
 from fasty_safety._audit_target import _review_suggestions
+from fasty_safety._evidence import capture_authorization_evidence
 from fasty_safety.cli import main
 from fasty_safety.niltest import assert_authorization_coverage, record_authorization_evidence
 
@@ -307,6 +308,19 @@ def test_suggestion_review_requires_unambiguous_passing_denial(results, http_sta
         assert reviews[0]["case_names"] == ["test"]
     elif expected == "ambiguous" or results != ["passed"]:
         assert all(item["case_names"] == [] for item in reviews)
+
+
+def test_actor_evidence_requires_a_distinct_authenticated_case():
+    suggestions = [{"condition": "missing_actor", "requirement": "actor_id", "expected": "deny"}]
+    statuses = {"login": ["passed"], "owner": ["passed"], "actor": ["passed"]}
+    with capture_authorization_evidence() as evidence:
+        record_authorization_evidence("login", condition="anonymous", http_statuses=(401,))
+        record_authorization_evidence("owner", condition="missing_owner", http_statuses=(401,))
+        assert _review_suggestions(suggestions, statuses, evidence)[0]["status"] == "unverified"
+        record_authorization_evidence("actor", condition="missing_actor", http_statuses=(401,))
+    review, = _review_suggestions(suggestions, statuses, evidence)
+    assert review["status"] == "denial_verified"
+    assert review["case_names"] == ["actor"]
 
 
 def test_suggestion_review_keeps_input_rejection_separate_from_guard_denial():

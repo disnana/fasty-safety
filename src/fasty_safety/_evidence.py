@@ -8,7 +8,7 @@ from typing import Literal, NotRequired, TypedDict, get_args
 
 EvidenceCondition = Literal[
     "anonymous", "allowed", "different_role", "missing_permission",
-    "different_owner", "missing_owner", "different_session", "owner_after_denial",
+    "different_owner", "missing_owner", "missing_actor", "different_session", "owner_after_denial",
     "old_access", "old_refresh", "new_access", "concurrent",
 ]
 _CONDITIONS = frozenset(get_args(EvidenceCondition))

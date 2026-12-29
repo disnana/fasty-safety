@@ -295,8 +295,11 @@ def test_standard_owner_check_fails_closed_and_audits_identity_sources():
     assert owner_check["actor_id_source"].endswith(".actor_id")
     assert owner_check["owner_id_source"].endswith(".owner_id")
     assert [case["condition"] for case in document["endpoints"][0]["suggested_cases"]] == [
-        "different_owner", "missing_owner",
+        "different_owner", "missing_owner", "missing_actor",
     ]
+    assert document["endpoints"][0]["suggested_cases"][2]["requirement"] == owner_check["actor_id_source"]
+    assert "Return no authenticated actor ID" in export_design(app, format="md", language="en")
+    assert "認証済みの本人 ID" in export_design(app, format="md", language="ja")
 
     app.dependency_overrides[owner_id] = lambda: None
     findings = audit(app, language="en").findings
@@ -304,15 +307,16 @@ def test_standard_owner_check_fails_closed_and_audits_identity_sources():
     assert "owner_id" in findings[0].message
 
 
-def test_missing_actor_and_owner_dependencies_reject_the_http_request():
+@pytest.mark.parametrize(("actor", "owner"), [(None, None), (None, 1), (1, None)])
+def test_missing_identity_rejects_the_http_request(actor, owner):
     def authenticate() -> None:
         pass
 
-    def actor_id() -> None:
-        return None
+    def actor_id() -> int | None:
+        return actor
 
-    def owner_id() -> None:
-        return None
+    def owner_id() -> int | None:
+        return owner
 
     class Resource(Endpoint, method=GET, path="/owned"):
         auth = Auth.REQUIRED

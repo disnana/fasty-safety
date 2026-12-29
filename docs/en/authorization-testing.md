@@ -54,7 +54,9 @@ The coverage check requires each declared case to run exactly once and the NilTe
 
 ## Find denial test ideas
 
-Run `fasty-safety export docs.examples.niltest_authorization:app --format md` for a checklist or read each route's `suggested_cases` in JSON. Standard guards suggest a different role, missing permission, different owner or missing owner ID. Vary one condition while satisfying the others. To enforce a suggestion, implement a request test and add its name to `authorization_cases`.
+Run `fasty-safety export docs.examples.niltest_authorization:app --format md` for a checklist or read each route's `suggested_cases` in JSON. Standard guards suggest a different role, missing permission, different owner, missing owner ID or missing authenticated actor ID. Vary one condition while satisfying the others. To enforce a suggestion, implement a request test and add its name to `authorization_cases`.
+
+For `require_owner`, send valid input with valid credentials. Make only the `actor_id` resolver return `None` for one test request. Keep the owner ID available and verify that the resolver ran, the request was denied and stored state stayed unchanged. Restore the resolver and verify that the same credentials still work. Record the denial with `record_authorization_evidence` using `condition="missing_actor"`. An unauthenticated request (`anonymous`) and a missing owner ID (`missing_owner`) cover separate conditions.
 
 ## Record evidence for JSON consumers {#record-evidence}
 

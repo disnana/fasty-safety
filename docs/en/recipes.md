@@ -118,6 +118,8 @@ The match relies on the condition and status codes recorded by the test. To exer
 
 When separate cases record an input-level `422` and a guard-level `401` or `403` for the same condition, `denial_verified` lists the guard cases in `case_names` and the `422` cases in `request_rejection_case_names`.
 
+A `401` can occur for an unauthenticated request (`anonymous`), an unresolved actor ID after authentication (`missing_actor`) or an unresolved owner ID (`missing_owner`). Read the test-reported `condition` in `case_evidence`. The HTTP status alone cannot identify the cause.
+
 Each summary finding contains a rule ID, location, and certainty. `niltest.problem_count` counts verification issues such as missing cases, independently of the failed-case count. Use `--json` for full details. A failed audit exits with `1` and still writes JSON.
 
 Repeat `--context` to compare related routes in one run.

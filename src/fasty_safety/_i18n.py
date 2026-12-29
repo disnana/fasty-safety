@@ -80,6 +80,7 @@ _JA = {
     "Use a different role from {value}.": "{value} 以外のロールにする。",
     "Omit the grant {value}.": "権限 {value} を外す。",
     "Use another owner from {value}.": "{value} から別の所有者 ID を返す。",
+    "Return no authenticated actor ID from {value}.": "{value} から認証済みの本人 ID を取得できない状態にする。",
     "Return no owner from {value}.": "{value} から所有者 ID を取得できない状態にする。",
     "Application audit": "アプリの構造監査",
     "Structural audit: {status}": "構造監査: {status}",
