@@ -102,3 +102,11 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 `case_review: null` は NilTest の結果または設計宣言がない場合です。各配列が空なら、対象ルートの宣言上の必須ケースには上記の問題がありません。監査全体の判定は `application` で確認します。
 
 概要の `findings` には指摘 ID、場所、確度が入ります。`niltest.problem_count` は失敗件数とは別に、必須ケースの不足などの検証上の問題数を示します。アプリ設定やミドルウェアの指摘、NilTest の失敗理由を詳しく読むには `--json` を使います。監査が失敗して終了コードが `1` になった場合も JSON を読み取れます。
+
+関連するルートをまとめて比較する場合は、`--context` を繰り返します。
+
+```sh
+fasty-safety audit main:app --context GET /health --context GET /status
+```
+
+2件以上の異なるルートを選ぶと、結果は共通の `application` と、指定順の `route_contexts` に分かれます。各要素には従来どおり `context`、`findings`、比較時の `design_changes` が入ります。同じルートは一度だけ含まれます。構造監査と、指定した場合の NilTest は一度ずつ実行されます。未登録でも保存済み設計との差分にあるルートは選べます。どの情報にも存在しないルートを指定すると終了コードは `2` です。

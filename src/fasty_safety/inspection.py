@@ -256,22 +256,26 @@ def has_host_restriction(app: FastAPI) -> bool:
 
 
 def inspect(app: FastAPI, *, route_key: tuple[str, str] | None = None) -> AppInfo:
+    return _inspect(app, {route_key} if route_key is not None else None)
+
+
+def _inspect(app: FastAPI, route_keys: set[tuple[str, str]] | None) -> AppInfo:
     if not isinstance(app, FastAPI):
         raise TypeError("Expected a FastAPI application")
     routes = []
     for order, route in enumerate(effective_routes(app)):
-        if route_key is not None:
-            method, path = route_key
-            if getattr(route, "path", None) != path or method not in (getattr(route, "methods", None) or ()):
-                continue
+        path = getattr(route, "path", None)
+        methods = getattr(route, "methods", None) or ()
+        if route_keys is not None and (path is None or not any((method, path) in route_keys for method in methods)):
+            continue
         api_route = route if isinstance(route, APIRoute) else None
         builtin = is_builtin_route(route)
         handler = getattr(route, "endpoint", None)
         routes.append(RouteInfo(
             order=order,
             kind="builtin" if builtin else type(route).__name__,
-            path=getattr(route, "path", None),
-            methods=tuple(sorted(getattr(route, "methods", None) or ())),
+            path=path,
+            methods=tuple(sorted(methods)),
             handler=_name(handler) if handler is not None else None,
             path_parameters=path_parameters(api_route) if api_route is not None else (),
             dependencies=tuple(_dependency_info(node) for node in api_route.dependant.dependencies)

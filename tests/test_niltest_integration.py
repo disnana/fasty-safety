@@ -169,6 +169,46 @@ def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch,
     assert error.value.code == 2
 
 
+def test_batch_context_runs_niltest_once_and_keeps_removed_routes(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    baseline = tmp_path / "reviewed.json"
+    document = json.loads(export_design(app, format="json"))
+    document["endpoints"].append({**document["endpoints"][0], "path": "/old"})
+    baseline.write_text(json.dumps(document), encoding="utf-8")
+    calls = 0
+
+    def counted_runner(application):
+        nonlocal calls
+        calls += 1
+        return run_authorization_cases(application)
+
+    monkeypatch.setattr(niltest_authorization, "run_authorization_cases", counted_runner)
+    args = [
+        "audit", f"{EXAMPLE}:app", "--baseline", str(baseline),
+        "--niltest", f"{EXAMPLE}:run_authorization_cases",
+        "--context", "GET", "/old", "--context", "get", "/admin/report",
+        "--context", "GET", "/admin/report",
+    ]
+    assert main(args) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert calls == 1
+    assert report["application"]["behavior"] == "passed"
+    assert not report["application"]["passed"]
+    assert report["application"]["change_count"] == 1
+    removed, active = report["route_contexts"]
+    assert removed["context"]["path"] == "/old"
+    assert removed["context"]["routes"] == []
+    assert removed["context"]["case_review"] is None
+    assert removed["design_changes"][0]["kind"] == "removed"
+    assert active["context"]["path"] == "/admin/report"
+    assert active["context"]["routes"][0]["handler"].endswith(".report")
+    assert active["context"]["case_review"] == {"missing": [], "repeated": [], "not_passed": []}
+    assert active["design_changes"] == []
+    with pytest.raises(SystemExit) as error:
+        main([*args, "--context", "GET", "/unknown"])
+    assert error.value.code == 2 and calls == 1
+
+
 def test_ai_context_identifies_incomplete_niltest_evidence(monkeypatch, capsys):
     monkeypatch.setattr(_config, "_MODE", "test")
     observed = run_authorization_cases(app)

@@ -10,9 +10,9 @@ from ._baseline import DesignChange, compare_design
 from ._design_document import EndpointDeclaration, endpoint_document
 from ._i18n import Language, LanguageSetting, translate
 from ._registry import registered_design
-from .audit import AuditData, AuditReport, audit
+from .audit import AuditData, AuditReport, FindingData, audit
 from .design import Config, Design, endpoint_specs
-from .inspection import RouteData, inspect
+from .inspection import RouteData, _inspect
 
 
 class NilTestAuditData(TypedDict):
@@ -81,7 +81,7 @@ class TargetAudit:
     niltest: NilTestAudit | None = None
     behavior_required: bool = False
     design_changes: list[DesignChange] | None = None
-    context: RouteContext | None = None
+    contexts: tuple[RouteContext, ...] = ()
 
     def _application_data(self) -> dict[str, object]:
         return {
@@ -118,19 +118,34 @@ class TargetAudit:
 
     def context_data(self) -> dict[str, object]:
         """Scope the details while preserving the whole-application verdict."""
-        assert self.context is not None
-        method, path = self.context["method"], self.context["path"]
-        data: dict[str, object] = {
+        assert self.contexts
+        findings: dict[str, list[FindingData]] = {
+            f"{context['method']} {context['path']}": [] for context in self.contexts
+        }
+        for finding in self.structure.findings:
+            if finding.location in findings:
+                findings[finding.location].append(finding.to_dict())
+        changes: dict[tuple[str, str], list[DesignChange]] = {
+            (context["method"], context["path"]): [] for context in self.contexts
+        }
+        for item in self.design_changes or ():
+            key = item["method"], item["path"]
+            if key in changes:
+                changes[key].append(item)
+        entries: list[dict[str, object]] = []
+        for context in self.contexts:
+            method, path = context["method"], context["path"]
+            entry: dict[str, object] = {"context": context, "findings": findings[f"{method} {path}"]}
+            if self.design_changes is not None:
+                entry["design_changes"] = changes[method, path]
+            entries.append(entry)
+        envelope: dict[str, object] = {
             "schema_version": 1,
             "application": self._application_data(),
-            "context": self.context,
-            "findings": [finding.to_dict() for finding in self.structure.findings
-                         if finding.location == f"{method} {path}"],
         }
-        if self.design_changes is not None:
-            data["design_changes"] = [item for item in self.design_changes
-                                      if (item["method"], item["path"]) == (method, path)]
-        return data
+        if len(entries) == 1:
+            return envelope | entries[0]
+        return envelope | {"route_contexts": entries}
 
     @property
     def passed(self) -> bool:
@@ -228,11 +243,39 @@ def load_config(target: str | None) -> type[Config]:
     return config
 
 
+def _route_contexts(
+    app: FastAPI, design: Design | None, route_keys: tuple[tuple[str, str], ...],
+    changes: list[DesignChange] | None,
+) -> tuple[RouteContext, ...]:
+    if not route_keys:
+        return ()
+    routes_by_key: dict[tuple[str, str], list[RouteData]] = {key: [] for key in route_keys}
+    for route in _inspect(app, set(routes_by_key)).to_dict()["routes"]:
+        path = route["path"]
+        if path is not None:
+            for method in route["methods"]:
+                if (method, path) in routes_by_key:
+                    routes_by_key[method, path].append(route)
+    specs = endpoint_specs(design) if design is not None else {}
+    changed_keys = {(item["method"], item["path"]) for item in changes or ()}
+    contexts: list[RouteContext] = []
+    for (method, path), routes in routes_by_key.items():
+        spec = specs.get((method, path))
+        if not routes and spec is None and (method, path) not in changed_keys:
+            raise ValueError(f"Unknown route: {method} {path}")
+        contexts.append({
+            "method": method, "path": path, "routes": tuple(routes),
+            "case_statuses": None, "case_review": None,
+            "declaration": endpoint_document(spec) if spec is not None else None,
+        })
+    return tuple(contexts)
+
+
 def audit_target(
     app_target: str, *, design_target: str | None = None,
     config_target: str | None = None, niltest_target: str | None = None,
     language: LanguageSetting | None = None, baseline: Path | None = None,
-    route_key: tuple[str, str] | None = None,
+    route_keys: tuple[tuple[str, str], ...] = (),
 ) -> TargetAudit:
     app = load_app(app_target)
     design: Design | None = registered_design(app)
@@ -249,34 +292,24 @@ def audit_target(
         if design is None:
             raise ValueError("Baseline comparison requires an explicit or registered design")
         changes = compare_design(design, baseline)
-    context: RouteContext | None = None
-    if route_key:
-        method, path = route_key
-        spec = endpoint_specs(design).get(route_key) if design is not None else None
-        routes = inspect(app, route_key=route_key).to_dict()["routes"]
-        if not routes and not spec and not any(
-            (item["method"], item["path"]) == route_key for item in changes or ()
-        ):
-            raise ValueError(f"Unknown route: {method} {path}")
-        context = {
-            "method": method, "path": path, "routes": routes, "case_statuses": None,
-            "case_review": None,
-            "declaration": endpoint_document(spec) if spec else None,
-        }
+    contexts = _route_contexts(app, design, route_keys, changes)
     structure = audit(app, design=design, config=config, language=language)
     niltest = None
     if niltest_target is not None:
         assert design is not None
         niltest = _run_niltest(app, design, niltest_target, structure.language)
-        if context is not None and context["declaration"] is not None:
+        for context in contexts:
+            declaration = context["declaration"]
+            if declaration is None:
+                continue
             statuses = {
                 name: niltest.case_statuses.get(name, [])
-                for name in context["declaration"]["required_authorization_cases"]
+                for name in declaration["required_authorization_cases"]
             }
             context["case_statuses"] = statuses
             context["case_review"] = _review_cases(statuses)
     return TargetAudit(structure, niltest, behavior_required=config.require_behavior_tests,
-                       design_changes=changes, context=context)
+                       design_changes=changes, contexts=contexts)
 
 
 def _run_niltest(app: FastAPI, design: Design, target: str, language: Language) -> NilTestAudit:

@@ -4,6 +4,7 @@
 
 - `audit --summary` で指摘と設計差分の概要を JSON 出力。Add a compact JSON index of findings and design changes via `audit --summary`.
 - AI や CI が必須ケースの未実行・重複・未成功を区別できるように、ルート JSON に `case_review` を追加。Add `case_review` to distinguish missing, repeated, and non-passing required cases in route JSON.
+- 複数の `--context` で、構造監査と NilTest を一度ずつ実行し、指定ルートの詳細をまとめて出力。Repeat `--context` to collect several routes in one structural audit and one NilTest run.
 
 - FastAPI の新旧ルーターと依存関係の取得方法に対応し、NilTest の上限を緩和。Support both eager and lazy router inclusion and allow NilTest 1.x from 1.2.1.
 - MIT ライセンス、非公開報告窓口、貢献ガイドを追加。Add the MIT license, private reporting and contributor guidance.

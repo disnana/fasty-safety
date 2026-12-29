@@ -21,6 +21,8 @@ Use `--baseline` to include changes from a reviewed design and `--niltest` to in
 
 With NilTest results, `context.case_review` flags required cases that are missing, repeated, or non-passing. / NilTest を実行すると、`context.case_review` から必須ケースの結果なし・重複・未成功を確認できます。
 
+Repeat `--context` to compare multiple routes in one audit. / `--context` を複数指定すると、一度の監査で関連ルートを比較できます。
+
 [開発レシピ](https://disnana.github.io/fasty-safety/recipes.html) · [Development recipes](https://disnana.github.io/fasty-safety/en/recipes.html)
 
 ## Changes in 0.3.1 / 0.3.1 の変更点

@@ -102,3 +102,11 @@ With `--niltest`, inspect `context.case_review` to find gaps in required cases f
 `case_review: null` means NilTest results or a route declaration are unavailable. Empty arrays mean the declared required cases have none of the issues above. Read `application` for the whole-app verdict.
 
 Each summary finding contains a rule ID, location, and certainty. `niltest.problem_count` counts verification issues such as missing cases, independently of the failed-case count. Use `--json` for full details. A failed audit exits with `1` and still writes JSON.
+
+Repeat `--context` to compare related routes in one run.
+
+```sh
+fasty-safety audit main:app --context GET /health --context GET /status
+```
+
+Selecting two or more distinct routes produces one shared `application` verdict and a `route_contexts` array in selection order. Each entry contains `context`, `findings`, and `design_changes` when comparing a baseline. Repeated selections appear once. The structural audit and any requested NilTest runner each run once. A route present only in a reviewed baseline can still be selected. An unknown route exits with `2`.

@@ -38,8 +38,8 @@ def main(argv: list[str] | None = None) -> int:
     audit_parser.add_argument("--json", action="store_true", help="Print the audit report as JSON")
     audit_parser.add_argument("--baseline", type=Path, help="Fail on changes from a reviewed JSON design")
     detail = audit_parser.add_mutually_exclusive_group()
-    detail.add_argument("--context", nargs=2, metavar=("METHOD", "PATH"),
-                        help="Output JSON for one route while auditing the entire application")
+    detail.add_argument("--context", nargs=2, action="append", metavar=("METHOD", "PATH"),
+                        help="Output route JSON while auditing the entire application. Repeat to select more routes")
     detail.add_argument("--summary", action="store_true",
                         help="Output a compact JSON index of findings and design changes")
     args = parser.parse_args(argv)
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         with redirect_stdout(sys.stderr) if args.json or args.context or args.summary else nullcontext():
             report = audit_target(
                 args.app, design_target=args.design, config_target=args.config, baseline=args.baseline,
-                route_key=(args.context[0].upper(), args.context[1]) if args.context else None,
+                route_keys=tuple((method.upper(), path) for method, path in (args.context or ())),
                 niltest_target=args.niltest, language=Language(args.lang) if args.lang else None,
             )
         if args.summary:
