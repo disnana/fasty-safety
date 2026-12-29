@@ -105,6 +105,17 @@ With `--niltest`, inspect `context.case_review` to find gaps in required cases f
 
 `case_evidence` contains observations explicitly recorded by the test author, keyed by required case name. Read `condition`, `http_statuses`, and the optional `state_unchanged` flag to explain what was checked. An absent key means there was no recorded observation or no unique case result to attach it to. [Recording evidence](authorization-testing.md#record-evidence)
 
+`suggestion_review` lists a status and related case names for each suggestion. Only passing required cases with a uniquely matching condition can verify a suggestion.
+
+| Status | Meaning |
+| --- | --- |
+| `denial_verified` | Matching evidence records HTTP `401` or `403` |
+| `request_rejected` | Matching evidence records HTTP `422`. This leaves guard execution unconfirmed |
+| `unverified` | No matching denial evidence, or the observed status codes do not match the categories above |
+| `ambiguous` | Several suggestions share the same condition, so the evidence cannot select a specific guard |
+
+The match relies on the condition and status codes recorded by the test. To exercise a specific guard, satisfy the other requirements and make sure the request reaches that guard.
+
 Each summary finding contains a rule ID, location, and certainty. `niltest.problem_count` counts verification issues such as missing cases, independently of the failed-case count. Use `--json` for full details. A failed audit exits with `1` and still writes JSON.
 
 Repeat `--context` to compare related routes in one run.

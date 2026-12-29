@@ -105,6 +105,17 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 
 `case_evidence` は、必須ケース名ごとにテスト作者が明示的に記録した観測値です。`condition`、`http_statuses`、記録した場合の `state_unchanged` から、何を確かめたかを説明できます。キーがないケースは、観測値を記録していないか、実行結果が一意に対応しません。[証拠を記録する](authorization-testing.md#record-evidence)
 
+`suggestion_review` は候補ごとの状態と関連ケース名を返します。成功した必須ケースの証拠を、条件が一意に対応するときに結び付けます。
+
+| 状態 | 読み方 |
+| --- | --- |
+| `denial_verified` | 条件に対応する証拠で HTTP `401` または `403` を確認 |
+| `request_rejected` | 条件に対応する証拠で HTTP `422` を確認。認可ガードの実行は確認できない |
+| `unverified` | 拒否の証拠がないか、記録が上記のステータスに揃っていない |
+| `ambiguous` | 同じ条件を持つ候補が複数あり、証拠を一つの候補に対応づけられない |
+
+この対応はテストが付けた条件と観測ステータスに基づきます。他の条件を満たすテストを用意し、特定のガードを検証する場合は、そのガードが判定するところまでリクエストを通します。
+
 概要の `findings` には指摘 ID、場所、確度が入ります。`niltest.problem_count` は失敗件数とは別に、必須ケースの不足などの検証上の問題数を示します。アプリ設定やミドルウェアの指摘、NilTest の失敗理由を詳しく読むには `--json` を使います。監査が失敗して終了コードが `1` になった場合も JSON を読み取れます。
 
 関連するルートをまとめて比較する場合は、`--context` を繰り返します。

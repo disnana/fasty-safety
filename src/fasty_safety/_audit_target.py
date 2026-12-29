@@ -1,3 +1,4 @@
+from collections import Counter
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
@@ -8,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
 from ._baseline import DesignChange, compare_design
-from ._design_document import EndpointDeclaration, endpoint_document
+from ._design_document import EndpointDeclaration, GuardScenario, endpoint_document
 from ._evidence import AuthorizationEvidence, capture_authorization_evidence
 from ._i18n import Language, LanguageSetting, translate
 from ._registry import registered_design
@@ -50,6 +51,11 @@ class CaseReview(TypedDict):
     not_passed: list[str]
 
 
+class SuggestionReview(GuardScenario):
+    status: Literal["denial_verified", "request_rejected", "unverified", "ambiguous"]
+    case_names: list[str]
+
+
 class RouteContext(TypedDict):
     method: str
     path: str
@@ -58,6 +64,7 @@ class RouteContext(TypedDict):
     case_statuses: dict[str, list[str]] | None
     case_review: CaseReview | None
     case_evidence: dict[str, list[AuthorizationEvidence]] | None
+    suggestion_review: list[SuggestionReview]
 
 
 class SummaryRoute(TypedDict):
@@ -77,6 +84,42 @@ def _review_cases(statuses: dict[str, list[str]]) -> CaseReview:
         elif results[0] != "passed":
             review["not_passed"].append(name)
     return review
+
+
+def _review_suggestions(
+    suggestions: list[GuardScenario],
+    statuses: dict[str, list[str]],
+    evidence: dict[str, list[AuthorizationEvidence]],
+) -> list[SuggestionReview]:
+    counts = Counter(item["condition"] for item in suggestions)
+    matching: dict[str, dict[str, set[int]]] = {}
+    for name, observations in evidence.items():
+        if statuses.get(name) != ["passed"]:
+            continue
+        for observation in observations:
+            condition_statuses = matching.setdefault(observation["condition"], {})
+            condition_statuses.setdefault(name, set()).update(observation["http_statuses"])
+
+    reviews: list[SuggestionReview] = []
+    for item in suggestions:
+        condition = item["condition"]
+        cases = matching.get(condition, {})
+        status: Literal["denial_verified", "request_rejected", "unverified", "ambiguous"] = "unverified"
+        names: list[str] = []
+        if cases and counts[condition] > 1:
+            status = "ambiguous"
+        elif cases:
+            names = list(cases)
+            codes = {code for observed in cases.values() for code in observed}
+            if codes <= {401, 403}:
+                status = "denial_verified"
+            elif codes == {422}:
+                status = "request_rejected"
+        reviews.append({
+            "condition": condition, "requirement": item["requirement"], "expected": item["expected"],
+            "status": status, "case_names": names,
+        })
+    return reviews
 
 
 class TargetAuditData(AuditData):
@@ -277,10 +320,13 @@ def _route_contexts(
         spec = specs.get((method, path))
         if not routes and spec is None and (method, path) not in changed_keys:
             raise ValueError(f"Unknown route: {method} {path}")
+        declaration = endpoint_document(spec) if spec is not None else None
         contexts.append({
             "method": method, "path": path, "routes": tuple(routes),
             "case_statuses": None, "case_review": None, "case_evidence": None,
-            "declaration": endpoint_document(spec) if spec is not None else None,
+            "declaration": declaration,
+            "suggestion_review": _review_suggestions(declaration.get("suggested_cases", []), {}, {})
+            if declaration is not None else [],
         })
     return tuple(contexts)
 
@@ -349,11 +395,15 @@ def audit_target(
             }
             context["case_statuses"] = statuses
             context["case_review"] = _review_cases(statuses)
-            context["case_evidence"] = {
+            evidence = {
                 name: niltest.case_evidence[name]
                 for name, results in statuses.items()
                 if len(results) == 1 and name in niltest.case_evidence
             }
+            context["case_evidence"] = evidence
+            context["suggestion_review"] = _review_suggestions(
+                declaration.get("suggested_cases", []), statuses, evidence,
+            )
     return TargetAudit(structure, niltest, behavior_required=config.require_behavior_tests,
                        design_changes=changes, contexts=contexts, routes=routes)
 

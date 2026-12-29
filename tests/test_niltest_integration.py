@@ -11,6 +11,7 @@ from niltest import _config
 from docs.examples import niltest_authorization
 from docs.examples.niltest_authorization import AdminReport, app, run_authorization_cases
 from fasty_safety import GET, export_design
+from fasty_safety._audit_target import _review_suggestions
 from fasty_safety.cli import main
 from fasty_safety.niltest import assert_authorization_coverage, record_authorization_evidence
 
@@ -154,6 +155,7 @@ def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch,
     assert list(context["case_statuses"].values()) == [["passed"]] * 4
     assert context["case_review"] == {"missing": [], "repeated": [], "not_passed": []}
     assert context["case_evidence"] == {}
+    assert [item["status"] for item in context["suggestion_review"]] == ["unverified", "unverified"]
 
     baseline = tmp_path / "other.json"
     document = json.loads(export_design(app, format="json"))
@@ -278,6 +280,33 @@ def test_authorization_evidence_does_not_export_raw_niltest_values(monkeypatch, 
     assert private_value not in captured.out
     context = json.loads(captured.out)["context"]
     assert context["case_evidence"] == {case.name: [{"condition": "anonymous", "http_statuses": [401]}]}
+
+
+@pytest.mark.parametrize(
+    ("results", "http_statuses", "duplicate", "expected"),
+    [
+        (["passed"], (403,), False, "denial_verified"),
+        (["passed"], (422,), False, "request_rejected"),
+        (["passed"], (200,), False, "unverified"),
+        (["passed"], (403, 200), False, "unverified"),
+        (["failed"], (403,), False, "unverified"),
+        (["passed", "passed"], (403,), False, "unverified"),
+        (["passed"], (403,), True, "ambiguous"),
+    ],
+)
+def test_suggestion_review_requires_unambiguous_passing_denial(results, http_statuses, duplicate, expected):
+    suggestions = [{"condition": "missing_owner", "requirement": "first", "expected": "deny"}]
+    if duplicate:
+        suggestions.append({"condition": "missing_owner", "requirement": "second", "expected": "deny"})
+    reviews = _review_suggestions(
+        suggestions, {"test": results},
+        {"test": [{"condition": "missing_owner", "http_statuses": http_statuses}]},
+    )
+    assert [item["status"] for item in reviews] == [expected] * len(suggestions)
+    if expected in {"denial_verified", "request_rejected"}:
+        assert reviews[0]["case_names"] == ["test"]
+    elif expected == "ambiguous" or results != ["passed"]:
+        assert all(item["case_names"] == [] for item in reviews)
 
 
 def test_audit_summary_keeps_app_verdict_and_indexes_details(monkeypatch, capsys, tmp_path):
