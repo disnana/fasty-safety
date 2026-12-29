@@ -2,6 +2,8 @@
 
 ## 0.3.1 — 開発中 / Unreleased
 
+- `audit --summary` で指摘と設計差分の概要を JSON 出力。Add a compact JSON index of findings and design changes via `audit --summary`.
+
 - FastAPI の新旧ルーターと依存関係の取得方法に対応し、NilTest の上限を緩和。Support both eager and lazy router inclusion and allow NilTest 1.x from 1.2.1.
 - MIT ライセンス、非公開報告窓口、貢献ガイドを追加。Add the MIT license, private reporting and contributor guidance.
 

@@ -42,6 +42,9 @@ class Finding:
     certainty: str = "observed"
     severity: str = "warning"
 
+    def to_dict(self) -> FindingData:
+        return cast(FindingData, asdict(self))
+
 
 @dataclass(frozen=True)
 class AuditReport:
@@ -70,7 +73,7 @@ class AuditReport:
     def to_dict(self) -> AuditData:
         return {
             "passed": self.passed,
-            "findings": [cast(FindingData, asdict(finding)) for finding in self.findings],
+            "findings": [finding.to_dict() for finding in self.findings],
         }
 
 

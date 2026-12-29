@@ -167,6 +167,45 @@ def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch,
     assert error.value.code == 2
 
 
+def test_audit_summary_keeps_app_verdict_and_indexes_details(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    args = ["audit", f"{EXAMPLE}:app"]
+    assert main([*args, "--summary"]) == 0
+    clean = json.loads(capsys.readouterr().out)
+    assert clean["schema_version"] == 1
+    assert clean["application"]["behavior"] == "not_run"
+    assert clean["findings"] == []
+    assert "niltest" not in clean and "design_changes" not in clean
+
+    monkeypatch.setattr(app, "debug", True)
+    baseline = tmp_path / "reviewed.json"
+    document = json.loads(export_design(app, format="json", include_audit=False))
+    document["endpoints"][0]["purpose"] = "Previously reviewed purpose"
+    baseline.write_text(json.dumps(document), encoding="utf-8")
+    checks = ["--baseline", str(baseline), "--niltest", f"{EXAMPLE}:run_authorization_cases"]
+    assert main([*args, *checks, "--summary"]) == 1
+    summary_output = capsys.readouterr().out
+    summary = json.loads(summary_output)
+    assert main([*args, *checks, "--json"]) == 1
+    full_output = capsys.readouterr().out
+    full = json.loads(full_output)
+    assert summary["application"]["structure_passed"] is False
+    assert summary["application"]["behavior"] == "passed"
+    assert summary["niltest"] == {"passed_cases": 4, "failed_cases": 0}
+    assert summary["findings"] == [
+        {key: finding[key] for key in ("rule", "location", "certainty")}
+        for finding in full["findings"]
+    ]
+    assert summary["design_changes"] == [
+        {"method": "GET", "path": "/admin/report", "kind": "changed", "fields": ["purpose"]},
+    ]
+    assert len(summary_output) < len(full_output)
+
+    with pytest.raises(SystemExit) as error:
+        main([*args, "--summary", "--context", "GET", "/admin/report"])
+    assert error.value.code == 2
+
+
 def test_pytest_plugin_runs_audit_as_an_item(tmp_path):
     root = Path(__file__).resolve().parents[1]
     command = [

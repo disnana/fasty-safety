@@ -76,7 +76,10 @@ fasty-safety audit main:app --config policy:Review
 
 ## AI に一つのルートだけ渡したい {#ai-review}
 
+`--summary` でアプリ全体の判定、指摘 ID と場所、設計差分があれば変更箇所を取得します。詳しい確認が必要なルートを選び、`--context` でそのルートの情報を取得します。
+
 ```sh
+fasty-safety audit docs.examples.niltest_authorization:app --summary
 fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/report
 ```
 
@@ -87,3 +90,5 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 > `context.declaration` と `context.routes` を比べ、根拠としてフィールド名を挙げてください。構造監査の指摘、実行済みのテスト、未実行のテスト候補を区別してください。追加するテストは、利用者の条件と確認したい結果を示してください。
 
 `application` はアプリ全体の判定です。対象ルートの `findings` が空でも、アプリ全体に指摘が残ることがあります。`case_statuses` が `null` の場合は挙動を未検証として扱います。
+
+概要の `findings` には指摘 ID、場所、確度が入ります。アプリ設定やミドルウェアの指摘、NilTest の失敗理由を詳しく読むには `--json` を使います。`--summary` も全体を監査するため、指摘がある場合の終了コードは通常の監査と同じく `1` です。その場合も JSON を読み取れます。

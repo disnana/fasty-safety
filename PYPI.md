@@ -13,6 +13,7 @@ Give a coding assistant a structured snapshot of one route to review an access p
 認可の変更をレビューするときや、足りないテストを考えるときに、対象ルートの JSON をコーディングエージェントに渡せます。JSON には設計宣言、ハンドラー名、依存関係、監査の指摘、宣言から導ける拒否テスト候補が入ります。
 
 ```sh
+fasty-safety audit main:app --summary
 fasty-safety audit main:app --context GET /health
 ```
 
@@ -25,10 +26,12 @@ Use `--baseline` to include changes from a reviewed design and `--niltest` to in
 - FastAPI support expands to `>=0.121,<1`. Inspection and audits account for nested routers, their prefixes, and inherited dependencies across the old and new router implementations.
 - NilTest support expands to `>=1.2.1,<2`. CI now installs the built wheel and exercises its pytest plugin and NilTest integration.
 - MIT license, a bilingual contributor guide, and private security reporting are now available.
+- `audit --summary` emits a compact JSON index so CI and coding assistants can select which findings and routes to inspect.
 
 - FastAPI の依存条件を `>=0.121,<1` に拡大。新旧のルーター実装で、入れ子のパスと継承された依存関係を検査します。
 - NilTest の依存条件を `>=1.2.1,<2` に拡大。CI で配布用 wheel をインストールし、pytest と NilTest の連携を検証します。
 - MIT ライセンス、日英の貢献ガイド、非公開のセキュリティ報告窓口を追加しました。
+- `audit --summary` の簡潔な JSON で、CI や AI が詳細を調べる指摘やルートを選べます。
 
 ## Install / インストール
 

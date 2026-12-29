@@ -64,21 +64,48 @@ class TargetAudit:
     design_changes: list[DesignChange] | None = None
     context: RouteContext | None = None
 
+    def _application_data(self) -> dict[str, object]:
+        return {
+            "passed": self.passed,
+            "structure_passed": self.structure.passed,
+            "behavior": self.behavior,
+            "behavior_required": self.behavior_required,
+            "finding_count": len(self.structure.findings),
+            "change_count": len(self.design_changes) if self.design_changes is not None else None,
+        }
+
+    def summary_data(self) -> dict[str, object]:
+        """Index audit findings and design changes without their detailed payloads."""
+        data: dict[str, object] = {
+            "schema_version": 1,
+            "application": self._application_data(),
+            "findings": [
+                {"rule": finding.rule, "location": finding.location, "certainty": finding.certainty}
+                for finding in self.structure.findings
+            ],
+        }
+        if self.design_changes is not None:
+            data["design_changes"] = [
+                {"method": item["method"], "path": item["path"], "kind": item["kind"],
+                 "fields": item["fields"]}
+                for item in self.design_changes
+            ]
+        if self.niltest is not None:
+            data["niltest"] = {
+                "passed_cases": self.niltest.passed_cases, "failed_cases": self.niltest.failed_cases,
+            }
+        return data
+
     def context_data(self) -> dict[str, object]:
         """Scope the details while preserving the whole-application verdict."""
         assert self.context is not None
         method, path = self.context["method"], self.context["path"]
         data: dict[str, object] = {
             "schema_version": 1,
-            "application": {
-                "passed": self.passed, "structure_passed": self.structure.passed,
-                "behavior": self.behavior, "behavior_required": self.behavior_required,
-                "finding_count": len(self.structure.findings),
-                "change_count": len(self.design_changes) if self.design_changes is not None else None,
-            },
+            "application": self._application_data(),
             "context": self.context,
-            "findings": [item for item in self.structure.to_dict()["findings"]
-                         if item["location"] == f"{method} {path}"],
+            "findings": [finding.to_dict() for finding in self.structure.findings
+                         if finding.location == f"{method} {path}"],
         }
         if self.design_changes is not None:
             data["design_changes"] = [item for item in self.design_changes

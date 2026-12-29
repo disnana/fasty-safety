@@ -37,8 +37,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     audit_parser.add_argument("--json", action="store_true", help="Print the audit report as JSON")
     audit_parser.add_argument("--baseline", type=Path, help="Fail on changes from a reviewed JSON design")
-    audit_parser.add_argument("--context", nargs=2, metavar=("METHOD", "PATH"),
-                              help="Output JSON for one route while auditing the entire application")
+    detail = audit_parser.add_mutually_exclusive_group()
+    detail.add_argument("--context", nargs=2, metavar=("METHOD", "PATH"),
+                        help="Output JSON for one route while auditing the entire application")
+    detail.add_argument("--summary", action="store_true",
+                        help="Output a compact JSON index of findings and design changes")
     args = parser.parse_args(argv)
     sys.path.insert(0, str(Path.cwd()))
     try:
@@ -61,13 +64,15 @@ def main(argv: list[str] | None = None) -> int:
             if args.output is None:
                 print(source, end="")
             return 1 if args.check and export_report is not None and not export_report.passed else 0
-        with redirect_stdout(sys.stderr) if args.json or args.context else nullcontext():
+        with redirect_stdout(sys.stderr) if args.json or args.context or args.summary else nullcontext():
             report = audit_target(
                 args.app, design_target=args.design, config_target=args.config, baseline=args.baseline,
                 route_key=(args.context[0].upper(), args.context[1]) if args.context else None,
                 niltest_target=args.niltest, language=Language(args.lang) if args.lang else None,
             )
-        if args.json or args.context:
+        if args.summary:
+            print(json.dumps(report.summary_data(), separators=(",", ":"), ensure_ascii=False))
+        elif args.json or args.context:
             data_out = report.context_data() if args.context else report.to_dict()
             print(json.dumps(data_out, indent=2, ensure_ascii=False))
         else:

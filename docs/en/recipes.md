@@ -76,7 +76,10 @@ The bundled app reports `SEC015` on `/ping` and `/status`. Document public acces
 
 ## Share a single route with an AI tool {#ai-review}
 
+Start with `--summary` to obtain the application verdict, finding IDs and locations, and an index of any design changes. Select a route and use `--context` for its details.
+
 ```sh
+fasty-safety audit docs.examples.niltest_authorization:app --summary
 fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/report
 ```
 
@@ -87,3 +90,5 @@ Before sharing, review free-text fields such as route descriptions and test name
 > Compare `context.declaration` with `context.routes` and cite the fields you used. Distinguish structural findings, executed tests, and suggested cases. For each additional test, state the caller's access conditions and the expected outcome.
 
 The `application` verdict covers the whole app. An empty `findings` list for the selected route can coexist with other application findings. Treat `case_statuses: null` as untested behavior.
+
+Each summary finding contains a rule ID, location, and certainty. Use `--json` for full details on findings such as middleware settings, or for the reasons behind NilTest failures. `--summary` preserves the whole-app audit exit code. A failed audit exits with `1` and still writes JSON.
