@@ -123,6 +123,8 @@ def _export_with_report(
         if include_audit:
             report = audit(app, config=config, language=resolved_language)
             source += f"\n# {translate(resolved_language, 'Application audit')}\n"
+            behavior = translate(resolved_language, "Behavior tests: {status}", status=translate(resolved_language, "Not run"))
+            source += f"# {behavior}\n"
             source += "".join(f"# {line}\n" for line in report.summary().splitlines())
     elif format in ("md", "json"):
         document_source = "explicit" if design is not None else "registered"
@@ -142,7 +144,7 @@ def _export_with_report(
         if include_audit:
             report = audit(app, design=tuple(spec.declaration for spec in specs),
                            config=config, language=resolved_language)
-            document["audit"] = report.to_dict()
+            document["audit"] = {**report.to_dict(), "structure_passed": report.passed, "behavior": "not_run"}
         source = render_markdown(document, resolved_language, report) if format == "md" else json.dumps(
             document, ensure_ascii=False, indent=2,
         ) + "\n"

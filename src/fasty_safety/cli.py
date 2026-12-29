@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 from . import inspect
+from .inspection import compact_inspection
 from ._audit_target import audit_target, load_app, load_config, load_design
 from ._i18n import Language
 from .export import _export_with_report
@@ -17,6 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     inspect_parser = commands.add_parser("inspect", help="Print application metadata as JSON")
     inspect_parser.add_argument("app", help="FastAPI application as module:attribute")
+    inspect_parser.add_argument("--compact", action="store_true", help="Reference a shared dependency catalog by index")
     export_parser = commands.add_parser("export", help="Export a Python draft or a declared design")
     export_parser.add_argument("app", help="FastAPI application as module:attribute")
     export_parser.add_argument("--format", choices=["python", "md", "json"], default="python")
@@ -36,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Run a NilTest runner against an explicit or registered design",
     )
     audit_parser.add_argument("--json", action="store_true", help="Print the audit report as JSON")
+    audit_parser.add_argument("--verbose", action="store_true", help="Include full model changes in JSON details")
     audit_parser.add_argument("--baseline", type=Path, help="Fail on changes from a reviewed JSON design")
     detail = audit_parser.add_mutually_exclusive_group()
     detail.add_argument("--context", nargs=2, action="append", metavar=("METHOD", "PATH"),
@@ -47,8 +50,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "inspect":
             with redirect_stdout(sys.stderr):
-                data = inspect(load_app(args.app)).to_dict()
-            print(json.dumps(data, indent=2))
+                app = load_app(args.app)
+                data = compact_inspection(app) if args.compact else inspect(app).to_dict()
+            print(json.dumps(data, separators=(",", ":")) if args.compact else json.dumps(data, indent=2))
             return 0
         if args.command == "export":
             if args.no_audit and args.check:
@@ -68,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
             report = audit_target(
                 args.app, design_target=args.design, config_target=args.config, baseline=args.baseline,
                 route_keys=tuple((method.upper(), path) for method, path in (args.context or ())),
-                include_route_index=args.summary,
+                include_route_index=args.summary, verbose=args.verbose,
                 niltest_target=args.niltest, language=Language(args.lang) if args.lang else None,
             )
         if args.summary:

@@ -28,6 +28,40 @@ def quiet_app(**kwargs):
     return app
 
 
+def test_compact_inspection_tracks_declared_sources_and_keeps_distinct_calls(monkeypatch, capsys):
+    from fastapi import Cookie
+    from fasty_safety import cli
+
+    class Body(BaseModel):
+        value: str
+
+    def make():
+        def load(request: Request, token: str = Header("private-header"), sid: str = Cookie("private-cookie")):
+            return None
+        return load
+
+    first = make()
+    app = quiet_app()
+
+    @app.post("/items/{item}", dependencies=[Depends(first), Depends(first), Depends(make())])
+    def write(item: int, body: Body, q: str = "private-query", other=Depends(first, use_cache=False)):
+        return {}
+
+    monkeypatch.setattr(cli, "load_app", lambda _: app)
+    assert main(["inspect", "example:app", "--compact"]) == 0
+    raw = capsys.readouterr().out
+    assert "private-" not in raw
+    data = json.loads(raw)
+    route, = data["routes"]
+    assert route["dependencies"] == [0, 0, 1, 2]
+    assert [d["use_cache"] for d in data["dependency_catalog"]] == [True, True, False]
+    assert {x["source"] for x in route["input_sources"]} == {"path", "query", "body"}
+    assert {x["source"] for x in data["dependency_catalog"][0]["input_sources"]} == {
+        "request", "cookie", "header",
+    }
+    assert inspect(app).routes[0].dependencies[0].input_sources[0].name == "token"
+
+
 def test_inspects_nested_dependencies_and_basic_settings():
     def common():
         return None
@@ -875,6 +909,7 @@ def test_cli_exports_an_explicit_design_without_assuming_authentication(tmp_path
     assert main([*args, "--design", "export_service", "--check", "--lang", "ja"]) == 1
     report = json.loads(capsys.readouterr().out)["audit"]
     assert not report["passed"]
+    assert report["structure_passed"] is False and report["behavior"] == "not_run"
     assert any(finding["message"] == "設計で宣言したルートが登録されていません。" for finding in report["findings"])
     assert main([*args, "--design", "export_service", "--no-audit"]) == 0
     assert "audit" not in json.loads(capsys.readouterr().out)

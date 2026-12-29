@@ -75,7 +75,7 @@ def test_cli_combines_niltest_and_structure_as_json(monkeypatch, capsys, tmp_pat
     required = ["--config", f"{EXAMPLE}:CIConfig"]
     assert main(["audit", f"{EXAMPLE}:app", *required, "--json"]) == 1
     assert json.loads(capsys.readouterr().out) == {
-        **without_runner, "passed": False, "behavior_required": True,
+        **without_runner, "passed": False, "behavior_required": True, "reasons": ["behavior_not_run"],
     }
     assert main(["audit", f"{EXAMPLE}:app", *required, "--lang", "ja"]) == 1
     assert "挙動テストは必須です" in capsys.readouterr().out
@@ -431,6 +431,54 @@ def test_state_gate_does_not_accept_validation_as_guard_evidence(monkeypatch, ca
     problem, = review["problems"]
     assert problem["condition"] == "missing_permission"
     assert problem["reason"] == "unverified_denial"
+
+
+@pytest.mark.parametrize(("old", "new"), [(None, 1024), (1024, None), (1024, 512)])
+def test_length_delta_verbose_and_exit_reasons(monkeypatch, capsys, tmp_path, old, new):
+    from pydantic import BaseModel, Field
+    from fastapi import FastAPI
+    from fasty_safety import POST, Auth, Endpoint, register
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+    def service(limit):
+        class LoginBody(BaseModel):
+            password: str = Field(min_length=1, max_length=limit, examples=["private-example"])
+
+        class Login(Endpoint, method=POST, path="/login"):
+            auth = Auth.PUBLIC
+            purpose = "Sign in"
+
+            @staticmethod
+            def handler(body: LoginBody) -> bool:
+                return True
+
+        application = FastAPI(openapi_url=None)
+        application.add_middleware(TrustedHostMiddleware, allowed_hosts=["testserver"])
+        register(application, Login)
+        return application
+
+    baseline = tmp_path / "before.json"
+    raw = export_design(service(old), format="json", output=baseline)
+    assert "private-example" not in raw
+    assert json.loads(raw)["audit"]["behavior"] == "not_run"
+    current = service(new)
+    monkeypatch.setattr("fasty_safety._audit_target.load_app", lambda _: current)
+    args = ["audit", "example:app", "--baseline", str(baseline)]
+    assert main([*args, "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["reasons"] == ["design_changed"]
+    change, = result["design_changes"]
+    assert "model_changes" not in change
+    delta, = change["model_delta"]
+    assert delta["field"].endswith(".password.max_length")
+    assert (delta["before"], delta["after"]) == (old, new)
+    assert main([*args, "--context", "POST", "/login", "--verbose"]) == 1
+    context = json.loads(capsys.readouterr().out)
+    assert "model_changes" in context["design_changes"][0]
+    assert main([*args, "--summary", "--config", f"{EXAMPLE}:CIConfig"]) == 1
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["application"]["reasons"] == ["design_changed", "behavior_not_run"]
+    assert summary["design_changes"][0]["model_delta"] == [delta]
 
 
 def test_actor_evidence_requires_a_distinct_authenticated_case():

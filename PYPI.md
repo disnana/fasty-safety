@@ -29,6 +29,9 @@ The summary lists declared authorization guards by route. Test authors can share
 
 ## Changes in 0.5.0.dev0 / 0.5.0.dev0 の変更点
 
+- `inspect --compact` shows parameter sources and references repeated dependencies. `model_delta` highlights changed fields and length limits. Failed audits include `reasons`.
+- `inspect --compact` で引数の入力元をたどり、`model_delta` でフィールドや長さ制約の変更を確認できます。監査失敗時は `reasons` に理由が出ます。
+
 - Compare FastAPI body and response types and Pydantic field changes against a reviewed JSON export. Existing 0.4 baselines still compare declarations. Review a new export to enable field comparisons.
 - Read `design_changes[].next_tests` to find pending cases and missing evidence on changed routes. Keep short handlers in the endpoint with `@staticmethod def handler` or use `.bind` for separate, typed functions.
 - 入出力の型と Pydantic のフィールド変更を比較できます。0.4 の基準では従来の宣言を比較します。新しい出力をレビューして基準を更新するとフィールドも比較できます。

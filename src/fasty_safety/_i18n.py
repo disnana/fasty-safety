@@ -82,6 +82,7 @@ _JA = {
     "Use another owner from {value}.": "{value} から別の所有者 ID を返す。",
     "Return no authenticated actor ID from {value}.": "{value} から認証済みの本人 ID を取得できない状態にする。",
     "Return no owner from {value}.": "{value} から所有者 ID を取得できない状態にする。",
+    "(same recorded fields)": "（記録したフィールドは同じ）",
     "Application audit": "アプリの構造監査",
     "Structural audit: {status}": "構造監査: {status}",
     "Behavior tests: {status}": "挙動テスト: {status}",

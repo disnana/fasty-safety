@@ -258,6 +258,7 @@ def _link_test_gaps(
 
 
 class TargetAuditData(AuditData):
+    reasons: NotRequired[list[str]]
     state_review: NotRequired[StateReview]
     design_changes: NotRequired[list[DesignChange]]
     structure_passed: bool
@@ -279,6 +280,7 @@ class TargetAudit:
     def _application_data(self) -> dict[str, object]:
         return {
             "passed": self.passed,
+            **({"reasons": self.reasons} if not self.passed else {}),
             "structure_passed": self.structure.passed,
             "behavior": self.behavior,
             "behavior_required": self.behavior_required,
@@ -301,7 +303,8 @@ class TargetAudit:
         if self.design_changes is not None:
             data["design_changes"] = [
                 {"method": item["method"], "path": item["path"], "kind": item["kind"],
-                 "fields": item["fields"], **({"next_tests": item["next_tests"]} if "next_tests" in item else {})}
+                 "fields": item["fields"], **({"model_delta": item["model_delta"]} if "model_delta" in item else {}),
+                 **({"next_tests": item["next_tests"]} if "next_tests" in item else {})}
                 for item in self.design_changes
             ]
         if self.niltest is not None:
@@ -343,12 +346,25 @@ class TargetAudit:
         return envelope | {"route_contexts": entries}
 
     @property
-    def passed(self) -> bool:
-        if self.design_changes or (self.state_review is not None and not self.state_review["passed"]):
-            return False
+    def reasons(self) -> list[str]:
+        reasons = []
+        if not self.structure.passed:
+            reasons.append("structure_failed")
+        if self.design_changes:
+            reasons.append("design_changed")
         if self.niltest is None:
-            return self.structure.passed and not self.behavior_required
-        return self.structure.passed and self.niltest.passed
+            if self.behavior_required:
+                reasons.append("behavior_not_run")
+        else:
+            if not self.niltest.passed:
+                reasons.append("behavior_failed")
+            if self.state_review is not None and not self.state_review["passed"]:
+                reasons.append("state_review_failed")
+        return reasons
+
+    @property
+    def passed(self) -> bool:
+        return not self.reasons
 
     @property
     def behavior(self) -> Literal["not_run", "passed", "failed"]:
@@ -373,6 +389,10 @@ class TargetAudit:
                 text += f"\n  [{label}] {change['method']} {change['path']}"
                 if change["fields"]:
                     text += " — " + ", ".join(change["fields"])
+                for delta in change.get("model_delta", []):
+                    text += f"\n    {delta['field']}: {delta['before']} → {delta['after']}"
+                    if delta.get("fields_equal"):
+                        text += " " + translate(language, "(same recorded fields)")
                 if "access_changes" in change:
                     text += "\n    " + translate(language, "Review access changes: {fields}",
                                                  fields=", ".join(change["access_changes"]))
@@ -403,6 +423,8 @@ class TargetAudit:
             "behavior": self.behavior,
             "findings": self.structure.to_dict()["findings"],
         }
+        if self.reasons:
+            data["reasons"] = self.reasons
         if self.design_changes is not None:
             data["design_changes"] = self.design_changes
         if self.state_review is not None:
@@ -507,7 +529,7 @@ def audit_target(
     config_target: str | None = None, niltest_target: str | None = None,
     language: LanguageSetting | None = None, baseline: Path | None = None,
     route_keys: tuple[tuple[str, str], ...] = (),
-    include_route_index: bool = False,
+    include_route_index: bool = False, verbose: bool = False,
 ) -> TargetAudit:
     app = load_app(app_target)
     design: Design | None = registered_design(app)
@@ -524,6 +546,10 @@ def audit_target(
         if design is None:
             raise ValueError("Baseline comparison requires an explicit or registered design")
         changes = compare_design(app, design, baseline)
+        if not verbose:
+            for change in changes:
+                if change.get("model_delta"):
+                    change.pop("model_changes", None)
     contexts = _route_contexts(app, design, route_keys, changes)
     structure = audit(app, design=design, config=config, language=language)
     routes = _summary_routes(app, design) if include_route_index else ()

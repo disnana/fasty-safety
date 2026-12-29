@@ -79,11 +79,16 @@ class EndpointDeclaration(TypedDict):
     suggested_cases: NotRequired[list[GuardScenario]]
 
 
+class ExportAudit(AuditData):
+    structure_passed: bool
+    behavior: Literal["not_run"]
+
+
 class DesignDocument(TypedDict):
     schema_version: int
     source: str
     endpoints: list[EndpointDeclaration]
-    audit: NotRequired[AuditData]
+    audit: NotRequired[ExportAudit]
 
 
 def _dependency_document(dependency: Depends) -> DependencyDeclaration:
@@ -265,6 +270,8 @@ def render_markdown(document: DesignDocument, language: Language, report: AuditR
                 lines.append("- [ ] " + t(labels[scenario["condition"]], value=_code(scenario["requirement"])))
     if report is not None:
         lines.extend(("", f"## {t('Application audit')}", ""))
+        lines.append(t("Behavior tests: {status}", status=t("Not run")))
+        lines.append("")
         if report.passed:
             lines.append(t("No active findings in the evaluated rules."))
         for finding in report.findings:

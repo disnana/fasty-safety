@@ -2,6 +2,10 @@
 
 ## 0.5.0 — 開発中 / Unreleased
 
+- `inspect --compact` で依存を参照形式にし、各関数の入力元を表示。Inspect declared input sources and compact repeated dependency declarations.
+- 入力の最小・最大長とモデル差分を `model_delta` に表示。全体の比較は `--verbose`。Review length constraints and concise model changes, with full details via `--verbose`.
+- 監査失敗の `reasons` と設計出力の `audit.behavior` を追加。Distinguish failure reasons and identify unexecuted behavior tests in exports.
+
 - 同名の Pydantic モデルでフィールドの増減、型、入力の必須性、単純な別名の変更を検出。Track field names, types, input requirements and simple aliases inside models.
 - `design_changes[].next_tests` に未実行・失敗・不足した証拠を表示。Link changed routes to outstanding tests and evidence gaps.
 - 静的な `handler` と `.bind` の公開例を mypy と Pyright で確認。Check both inline static handlers and separate typed handlers with mypy and Pyright.
