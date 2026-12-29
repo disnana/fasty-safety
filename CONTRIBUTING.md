@@ -23,3 +23,13 @@ python -m ruff check src tests main.py docs/examples
 - [サイトのビルド手順](site/README.md)で表示を確認できます。Follow the site instructions to preview Markdown changes.
 
 投稿するコードはプロジェクトの [MIT ライセンス](LICENSE) で提供できるものにしてください。Submit contributions you can distribute under this project's MIT license.
+
+## PyPI release notes / PyPI の版別変更点
+
+バージョン更新時は [CHANGELOG.md](CHANGELOG.md) に変更を追記し、[PyPI 掲載文](PYPI.md) の版別見出しと日英の要約を更新してください。見出しの版番号は `pyproject.toml` と合わせます。
+
+When bumping the version, add a changelog entry and update the version heading and bilingual summary in the PyPI description. CI checks that the built wheel contains a release notes heading for its version.
+
+GitHub Release には、その版のノート、前回の公開コミットからの比較リンク、CI 実行へのリンク、貢献への謝辞を添えます。タグは公開用 CI のコミットに付け、Release に添付する wheel と sdist は同じ実行の `distributions` から取得します。
+
+Include the release notes, a comparison from the prior published commit, a link to the publishing run, and contributor credits. Tag that run's source commit and attach its wheel and sdist from the `distributions` artifact. Verify both files with `gh attestation verify <file> --repo disnana/fasty-safety`.

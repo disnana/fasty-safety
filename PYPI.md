@@ -1,0 +1,59 @@
+# fasty-safety
+
+Audit FastAPI routes against access policies declared in Python. Start with an existing app, then use the same declarations for route registration, startup audits, and CI.
+
+FastAPI のルートを調べ、認証・認可の設計と照合するライブラリです。既存アプリの調査から始め、Python で宣言した設計をルート登録・起動時監査・CI で使えます。
+
+[日本語ガイド](https://disnana.github.io/fasty-safety/usage.html) · [English guide](https://disnana.github.io/fasty-safety/en/usage.html)
+
+## Changes in 0.3.1 / 0.3.1 の変更点
+
+- FastAPI support expands to `>=0.121,<1`. Inspection and audits account for nested routers, their prefixes, and inherited dependencies across the old and new router implementations.
+- NilTest support expands to `>=1.2.1,<2`. CI now installs the built wheel and exercises its pytest plugin and NilTest integration.
+- MIT license, a bilingual contributor guide, and private security reporting are now available.
+
+- FastAPI の依存条件を `>=0.121,<1` に拡大。新旧のルーター実装で、入れ子のパスと継承された依存関係を検査します。
+- NilTest の依存条件を `>=1.2.1,<2` に拡大。CI で配布用 wheel をインストールし、pytest と NilTest の連携を検証します。
+- MIT ライセンス、日英の貢献ガイド、非公開のセキュリティ報告窓口を追加しました。
+
+## Install / インストール
+
+Python 3.11+ · FastAPI `>=0.121,<1` · Pydantic `>=2.9,<3`
+
+```sh
+python -m pip install fasty-safety
+```
+
+To use the pytest plugin and NilTest together / pytest と NilTest を連携するとき
+
+```sh
+python -m pip install "fasty-safety[niltest,pytest]"
+```
+
+## Quick start / はじめに
+
+Run these commands from the directory where you can import your FastAPI app. Replace `main:app` with your module and app name.
+
+アプリをインポートできるディレクトリで実行します。`main:app` はモジュール名とアプリ名に置き換えてください。
+
+```sh
+fasty-safety inspect main:app
+fasty-safety audit main:app --json
+fasty-safety export main:app --format md
+```
+
+## What it checks / 確認できること
+
+| Feature | What you can do / できること |
+| --- | --- |
+| Route inspection | List routes, dependencies, and response models / ルート、依存関係、応答モデルを確認 |
+| Design audit | Compare registered routes with Python declarations and report mismatches / 登録済みルートと設計を照合し、差異を報告 |
+| Authorization guards | Apply role, permission, and ownership checks / ロール、権限、所有者による認可を実行 |
+| CI integration | Run an audit with pytest, check for design drift, and verify required NilTest request cases / pytest で監査し、設計の差分と必須の NilTest リクエストを確認 |
+| Design reports | Export a route inventory as Markdown or JSON / ルートの一覧を Markdown または JSON に出力 |
+
+Structural audits evaluate the app configuration and declarations. To verify that requests are allowed or denied as expected, run cases against your app.
+
+構造監査はアプリの設定と設計を確認します。認可の許可・拒否の挙動は、アプリにリクエストを送るテストで確認します。
+
+[Full changelog / 全バージョンの変更履歴](https://github.com/disnana/fasty-safety/blob/main/CHANGELOG.md) · [Security policy / セキュリティ方針](https://github.com/disnana/fasty-safety/security/policy) · [MIT License](https://github.com/disnana/fasty-safety/blob/main/LICENSE)

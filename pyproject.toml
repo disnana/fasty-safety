@@ -8,14 +8,15 @@ version = "0.3.1"
 authors = [{name = "disnana and contributors"}]
 license = "MIT"
 license-files = ["LICENSE"]
-description = "Inspect, audit and declare FastAPI endpoints."
-readme = "README.md"
+description = "Audit FastAPI routes against declared access policies and verify authorization in CI."
+readme = {file = "PYPI.md", content-type = "text/markdown"}
 requires-python = ">=3.11"
 dependencies = ["fastapi>=0.121,<1", "pydantic>=2.9,<3"]
 
 [project.urls]
 Documentation = "https://disnana.github.io/fasty-safety/"
 Repository = "https://github.com/disnana/fasty-safety"
+Changelog = "https://github.com/disnana/fasty-safety/blob/main/CHANGELOG.md"
 Security = "https://github.com/disnana/fasty-safety/security/policy"
 
 [project.optional-dependencies]
