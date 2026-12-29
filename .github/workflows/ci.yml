@@ -104,6 +104,18 @@ jobs:
           fasty-safety audit main:app
           python -c "from importlib.metadata import distribution; d = distribution('fasty-safety'); assert d.metadata['License-Expression'] == 'MIT'; assert 'Copyright (c) 2026 disnana and contributors' in d.read_text('licenses/LICENSE')"
           python -c "from importlib.metadata import distribution; from importlib.resources import files; package = distribution('fasty-safety'); assert any(e.group == 'pytest11' and e.name == 'fasty_safety' for e in package.entry_points); assert files('fasty_safety').joinpath('py.typed').is_file()"
+      - name: Check authorization through pytest with the installed wheel
+        env:
+          NILTEST_MODE: test
+        shell: bash
+        run: |
+          wheels=(dist/*.whl)
+          python -m pip install "${wheels[0]}[niltest,pytest]" httpx httpx2
+          python -m pip check
+          python -m pytest docs/examples -o pythonpath= -q \
+            --fasty-safety-app docs.examples.niltest_authorization:app \
+            --fasty-safety-config docs.examples.niltest_authorization:CIConfig \
+            --fasty-safety-niltest docs.examples.niltest_authorization:run_authorization_cases
       - name: Save checked distributions
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
