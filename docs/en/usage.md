@@ -96,6 +96,43 @@ With `class Health(Endpoint, method=GET, path="/health"):`, the HTTP method and 
 
 Start auditing existing apps with their FastAPI decorators and type annotations in place. When a route needs an independent contract, setting `request` in its declaration lets fasty-safety compare it with the handler's input type.
 
+### Keep the policy and handler together
+
+Put the endpoint declaration and its `.bind` handler in the same feature module. Import named Pydantic models from a separate file so readers can follow the HTTP method, path, access policy, and handler in order, then jump from a type annotation to its model definition.
+
+```python
+class Greeting(Endpoint, method=POST, path="/greetings"):
+    auth = Auth.PUBLIC
+    purpose = "Create a personalized greeting"
+    status_code = HTTPStatus.CREATED
+
+
+@Greeting.bind
+def greet(body: GreetingRequest) -> GreetingResponse:
+    return GreetingResponse(message=f"Hello, {body.name}.")
+```
+
+FastAPI derives both models from the annotations here. Declare `request` and `response` when you want to compare the implementation with an independent design. For protected routes, place the rules in `checks` as in the [admin report example](../examples/niltest_authorization.py), then verify allowed and denied requests with [NilTest](authorization-testing.md). Pass a tuple of endpoint classes to `register()` to register routes from several files together.
+
+The trial app's report declares authentication, an administrator role, and a reporting permission together.
+
+```python
+class AdminReport(Endpoint, method=GET, path="/admin/report"):
+    auth = Auth.REQUIRED
+    dependencies = authenticate
+    checks = (
+        require_role(Role.ADMIN, current_role=current_role),
+        require_permission(Permission.REPORT_READ, current_permissions=current_permissions),
+    )
+
+
+@AdminReport.bind
+def get_admin_report() -> StatusResponse:
+    return StatusResponse(status="ok")
+```
+
+Resolve the authenticated caller's role and permissions on the server. Use NilTest to cover unauthenticated requests, a role mismatch, a missing permission, and a permitted request.
+
 ## Audit on startup or in pytest
 
 ```python

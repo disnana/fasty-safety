@@ -21,7 +21,7 @@ python -m docs.examples.typed_service
 python -m mypy
 ```
 
-[typed_service.py](../examples/typed_service.py) declares request and response models and status `201` for `POST /greetings`. It prints route metadata after auditing the app. Mypy checks the handler return type and inspection data.
+[typed_service.py](../examples/typed_service.py) places the `POST /greetings` declaration next to its `.bind` handler and imports the named models from a [separate file](../examples/typed_models.py). FastAPI reads the request and response models from the function annotations. The example verifies the registered models and status `201`. Mypy checks the handler return type and inspection data.
 
 ## Exercise four callers on the admin report
 

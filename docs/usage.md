@@ -166,6 +166,43 @@ assert report.passed, report.summary()
 
 [型検査対象のサンプル](examples/typed_service.py)には、ハンドラーの署名保持、Pydantic モデル、ポリシー設定、JSON 出力の型の例があります。
 
+### モデルを分け、ルートと処理を並べる
+
+機能ごとのファイルにルート宣言と `.bind` を並べ、Pydantic モデルだけを名前でインポートすると、メソッド・パス・認可・処理を順に読めます。モデルを読みたいときは型注釈から定義に移動できます。
+
+```python
+class Greeting(Endpoint, method=POST, path="/greetings"):
+    auth = Auth.PUBLIC
+    purpose = "利用者の名前を使って挨拶を作る"
+    status_code = HTTPStatus.CREATED
+
+
+@Greeting.bind
+def greet(body: GreetingRequest) -> GreetingResponse:
+    return GreetingResponse(message=f"Hello, {body.name}.")
+```
+
+この例では FastAPI が型注釈から入出力モデルを決めます。型を独立した設計と照合したい場合は `request` と `response` を宣言します。保護するルートでは、[管理レポートの例](examples/niltest_authorization.py)のように `checks` の条件を処理の上に書き、[NilTest](authorization-testing.md) で許可と拒否を確認します。複数ファイルのルートはクラスのタプルを一度 `register()` に渡せます。
+
+試験アプリの管理レポートでは、認証済みで、管理者ロールと閲覧権限を両方持つことを一か所に書いています。
+
+```python
+class AdminReport(Endpoint, method=GET, path="/admin/report"):
+    auth = Auth.REQUIRED
+    dependencies = authenticate
+    checks = (
+        require_role(Role.ADMIN, current_role=current_role),
+        require_permission(Permission.REPORT_READ, current_permissions=current_permissions),
+    )
+
+
+@AdminReport.bind
+def get_admin_report() -> StatusResponse:
+    return StatusResponse(status="ok")
+```
+
+ロールと権限は認証済みの利用者についてサーバー側で取得します。NilTest では未認証、ロール不一致、権限不足、許可をそれぞれ確認できます。
+
 ## 設計からルートを登録する
 
 ```python
