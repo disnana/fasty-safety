@@ -152,6 +152,7 @@ def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch,
     assert context["routes"][0]["handler"].endswith(".report")
     assert context["declaration"]["checks"][0]["required_role"] == "admin"
     assert list(context["case_statuses"].values()) == [["passed"]] * 4
+    assert context["case_review"] == {"missing": [], "repeated": [], "not_passed": []}
 
     baseline = tmp_path / "other.json"
     document = json.loads(export_design(app, format="json"))
@@ -161,10 +162,34 @@ def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch,
     result = json.loads(capsys.readouterr().out)
     assert result["application"]["change_count"] == 1
     assert result["design_changes"] == [] and result["context"]["case_statuses"] is None
+    assert result["context"]["case_review"] is None
     assert "/other" not in json.dumps(result)
     with pytest.raises(SystemExit) as error:
         main([*args[:-1], "/missing"])
     assert error.value.code == 2
+
+
+def test_ai_context_identifies_incomplete_niltest_evidence(monkeypatch, capsys):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    observed = run_authorization_cases(app)
+    capsys.readouterr()
+    scenario, = observed.scenarios
+    missing, repeated, failed, passed = scenario.cases
+    result = replace(observed, scenarios=(replace(scenario, cases=(
+        repeated, repeated, replace(failed, status="failed"), passed,
+    )),))
+    monkeypatch.setattr(niltest_authorization, "run_authorization_cases", lambda _: result)
+    args = ["audit", f"{EXAMPLE}:app", "--niltest", f"{EXAMPLE}:run_authorization_cases"]
+    assert main([*args, "--summary"]) == 1
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["application"]["behavior"] == "failed"
+    assert summary["niltest"]["problem_count"] > 0
+    assert main([*args, "--context", "GET", "/admin/report"]) == 1
+    context = json.loads(capsys.readouterr().out)["context"]
+    assert context["case_review"] == {
+        "missing": [missing.name], "repeated": [repeated.name], "not_passed": [failed.name],
+    }
+    assert context["case_statuses"][passed.name] == ["passed"]
 
 
 def test_audit_summary_keeps_app_verdict_and_indexes_details(monkeypatch, capsys, tmp_path):
@@ -191,7 +216,7 @@ def test_audit_summary_keeps_app_verdict_and_indexes_details(monkeypatch, capsys
     full = json.loads(full_output)
     assert summary["application"]["structure_passed"] is False
     assert summary["application"]["behavior"] == "passed"
-    assert summary["niltest"] == {"passed_cases": 4, "failed_cases": 0}
+    assert summary["niltest"] == {"passed_cases": 4, "failed_cases": 0, "problem_count": 0}
     assert summary["findings"] == [
         {key: finding[key] for key in ("rule", "location", "certainty")}
         for finding in full["findings"]

@@ -91,4 +91,14 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 
 `application` はアプリ全体の判定です。対象ルートの `findings` が空でも、アプリ全体に指摘が残ることがあります。`case_statuses` が `null` の場合は挙動を未検証として扱います。
 
-概要の `findings` には指摘 ID、場所、確度が入ります。アプリ設定やミドルウェアの指摘、NilTest の失敗理由を詳しく読むには `--json` を使います。`--summary` も全体を監査するため、指摘がある場合の終了コードは通常の監査と同じく `1` です。その場合も JSON を読み取れます。
+`--niltest` を指定すると、`context.case_review` から対象ルートの必須ケースの不足を拾えます。
+
+| キー | 読み方 |
+| --- | --- |
+| `missing` | 同じ名前の実行結果がない |
+| `repeated` | 同じ名前の実行結果が複数ある |
+| `not_passed` | 結果は1件あるが、成功を示していない |
+
+`case_review: null` は NilTest の結果または設計宣言がない場合です。各配列が空なら、対象ルートの宣言上の必須ケースには上記の問題がありません。監査全体の判定は `application` で確認します。
+
+概要の `findings` には指摘 ID、場所、確度が入ります。`niltest.problem_count` は失敗件数とは別に、必須ケースの不足などの検証上の問題数を示します。アプリ設定やミドルウェアの指摘、NilTest の失敗理由を詳しく読むには `--json` を使います。監査が失敗して終了コードが `1` になった場合も JSON を読み取れます。

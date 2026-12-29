@@ -91,4 +91,14 @@ Before sharing, review free-text fields such as route descriptions and test name
 
 The `application` verdict covers the whole app. An empty `findings` list for the selected route can coexist with other application findings. Treat `case_statuses: null` as untested behavior.
 
-Each summary finding contains a rule ID, location, and certainty. Use `--json` for full details on findings such as middleware settings, or for the reasons behind NilTest failures. `--summary` preserves the whole-app audit exit code. A failed audit exits with `1` and still writes JSON.
+With `--niltest`, inspect `context.case_review` to find gaps in required cases for the selected route.
+
+| Key | Meaning |
+| --- | --- |
+| `missing` | No result has this case name |
+| `repeated` | More than one result has this case name |
+| `not_passed` | Exactly one result exists and its status is something other than passed |
+
+`case_review: null` means NilTest results or a route declaration are unavailable. Empty arrays mean the declared required cases have none of the issues above. Read `application` for the whole-app verdict.
+
+Each summary finding contains a rule ID, location, and certainty. `niltest.problem_count` counts verification issues such as missing cases, independently of the failed-case count. Use `--json` for full details. A failed audit exits with `1` and still writes JSON.

@@ -19,6 +19,8 @@ fasty-safety audit main:app --context GET /health
 
 Use `--baseline` to include changes from a reviewed design and `--niltest` to include request test results. / レビュー済み設計との比較には `--baseline`、リクエストテストの結果を含めるには `--niltest` を使います。
 
+With NilTest results, `context.case_review` flags required cases that are missing, repeated, or non-passing. / NilTest を実行すると、`context.case_review` から必須ケースの結果なし・重複・未成功を確認できます。
+
 [開発レシピ](https://disnana.github.io/fasty-safety/recipes.html) · [Development recipes](https://disnana.github.io/fasty-safety/en/recipes.html)
 
 ## Changes in 0.3.1 / 0.3.1 の変更点

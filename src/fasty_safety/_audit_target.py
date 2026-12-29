@@ -40,12 +40,31 @@ class NilTestAudit:
         }
 
 
+class CaseReview(TypedDict):
+    missing: list[str]
+    repeated: list[str]
+    not_passed: list[str]
+
+
 class RouteContext(TypedDict):
     method: str
     path: str
     declaration: EndpointDeclaration | None
     routes: tuple[RouteData, ...]
     case_statuses: dict[str, list[str]] | None
+    case_review: CaseReview | None
+
+
+def _review_cases(statuses: dict[str, list[str]]) -> CaseReview:
+    review: CaseReview = {"missing": [], "repeated": [], "not_passed": []}
+    for name, results in statuses.items():
+        if not results:
+            review["missing"].append(name)
+        elif len(results) > 1:
+            review["repeated"].append(name)
+        elif results[0] != "passed":
+            review["not_passed"].append(name)
+    return review
 
 
 class TargetAuditData(AuditData):
@@ -93,6 +112,7 @@ class TargetAudit:
         if self.niltest is not None:
             data["niltest"] = {
                 "passed_cases": self.niltest.passed_cases, "failed_cases": self.niltest.failed_cases,
+                "problem_count": len(self.niltest.problems),
             }
         return data
 
@@ -240,6 +260,7 @@ def audit_target(
             raise ValueError(f"Unknown route: {method} {path}")
         context = {
             "method": method, "path": path, "routes": routes, "case_statuses": None,
+            "case_review": None,
             "declaration": endpoint_document(spec) if spec else None,
         }
     structure = audit(app, design=design, config=config, language=language)
@@ -248,10 +269,12 @@ def audit_target(
         assert design is not None
         niltest = _run_niltest(app, design, niltest_target, structure.language)
         if context is not None and context["declaration"] is not None:
-            context["case_statuses"] = {
+            statuses = {
                 name: niltest.case_statuses.get(name, [])
                 for name in context["declaration"]["required_authorization_cases"]
             }
+            context["case_statuses"] = statuses
+            context["case_review"] = _review_cases(statuses)
     return TargetAudit(structure, niltest, behavior_required=config.require_behavior_tests,
                        design_changes=changes, context=context)
 
