@@ -68,7 +68,7 @@ jobs:
         run: python -m coverage report --show-missing
 
   quality:
-    name: Ruff and mypy
+    name: Ruff, mypy and Pyright
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -80,10 +80,11 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: python -m pip install -e ".[test]" ruff
-      - run: python -m ruff check src tests main.py docs/examples .github/release.py .github/test_release.py
+      - run: python -m pip install -e ".[test]" ruff pyright
+      - run: python -m ruff check src tests main.py docs/examples benchmarks .github/release.py .github/test_release.py
       - run: python .github/test_release.py
       - run: python -m mypy
+      - run: python -m pyright main.py docs/examples src/fasty_safety/design.py
 
   package:
     name: Build and smoke test distributions

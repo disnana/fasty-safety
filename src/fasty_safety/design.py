@@ -130,7 +130,8 @@ class Endpoint:
     response: ClassVar[ResponseModel | None] = None
     status_code: ClassVar[int | None] = None
     deprecated: ClassVar[bool | None] = None
-    handler: ClassVar[Callable[..., object] | None] = None
+    # An implicit class attribute also allows a typed staticmethod override in Pyright.
+    handler: Callable[..., object] | None = None
 
     def __init_subclass__(
         cls, *, method: HTTPMethod | None = None, path: str | None = None,
@@ -153,6 +154,7 @@ class Endpoint:
 
     @classmethod
     def bind(cls, handler: Handler) -> Handler:
+        """Attach a separate handler and preserve its parameter and return types."""
         if not callable(handler):
             raise TypeError("The endpoint handler must be callable")
         if cls.__dict__.get("handler") is not None:
