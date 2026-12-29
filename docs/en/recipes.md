@@ -116,6 +116,8 @@ With `--niltest`, inspect `context.case_review` to find gaps in required cases f
 
 The match relies on the condition and status codes recorded by the test. To exercise a specific guard, satisfy the other requirements and make sure the request reaches that guard.
 
+When separate cases record an input-level `422` and a guard-level `401` or `403` for the same condition, `denial_verified` lists the guard cases in `case_names` and the `422` cases in `request_rejection_case_names`.
+
 Each summary finding contains a rule ID, location, and certainty. `niltest.problem_count` counts verification issues such as missing cases, independently of the failed-case count. Use `--json` for full details. A failed audit exits with `1` and still writes JSON.
 
 Repeat `--context` to compare related routes in one run.

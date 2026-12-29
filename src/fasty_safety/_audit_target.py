@@ -54,6 +54,7 @@ class CaseReview(TypedDict):
 class SuggestionReview(GuardScenario):
     status: Literal["denial_verified", "request_rejected", "unverified", "ambiguous"]
     case_names: list[str]
+    request_rejection_case_names: list[str]
 
 
 class RouteContext(TypedDict):
@@ -106,18 +107,21 @@ def _review_suggestions(
         cases = matching.get(condition, {})
         status: Literal["denial_verified", "request_rejected", "unverified", "ambiguous"] = "unverified"
         names: list[str] = []
+        request_rejections: list[str] = []
         if cases and counts[condition] > 1:
             status = "ambiguous"
         elif cases:
-            names = list(cases)
-            codes = {code for observed in cases.values() for code in observed}
-            if codes <= {401, 403}:
+            request_rejections = [name for name, codes in cases.items() if codes == {422}]
+            denial_cases = {name: codes for name, codes in cases.items() if codes != {422}}
+            names = list(denial_cases)
+            if denial_cases and all(codes <= {401, 403} for codes in denial_cases.values()):
                 status = "denial_verified"
-            elif codes == {422}:
+            elif not denial_cases:
                 status = "request_rejected"
+                names = request_rejections
         reviews.append({
             "condition": condition, "requirement": item["requirement"], "expected": item["expected"],
-            "status": status, "case_names": names,
+            "status": status, "case_names": names, "request_rejection_case_names": request_rejections,
         })
     return reviews
 

@@ -309,6 +309,21 @@ def test_suggestion_review_requires_unambiguous_passing_denial(results, http_sta
         assert all(item["case_names"] == [] for item in reviews)
 
 
+def test_suggestion_review_keeps_input_rejection_separate_from_guard_denial():
+    reviews = _review_suggestions(
+        [{"condition": "missing_owner", "requirement": "owner_id", "expected": "deny"}],
+        {"input": ["passed"], "guard": ["passed"]},
+        {
+            "input": [{"condition": "missing_owner", "http_statuses": (422,), "state_unchanged": True}],
+            "guard": [{"condition": "missing_owner", "http_statuses": (401,), "state_unchanged": True}],
+        },
+    )
+    review, = reviews
+    assert review["status"] == "denial_verified"
+    assert review["case_names"] == ["guard"]
+    assert review["request_rejection_case_names"] == ["input"]
+
+
 def test_audit_summary_keeps_app_verdict_and_indexes_details(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(_config, "_MODE", "test")
     args = ["audit", f"{EXAMPLE}:app"]

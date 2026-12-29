@@ -116,6 +116,8 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 
 この対応はテストが付けた条件と観測ステータスに基づきます。他の条件を満たすテストを用意し、特定のガードを検証する場合は、そのガードが判定するところまでリクエストを通します。
 
+同じ条件で入力段階の `422` とガードによる `401`・`403` を別のケースとして確認した場合、`denial_verified` の `case_names` はガード側のケースを指し、`request_rejection_case_names` は `422` 側を指します。
+
 概要の `findings` には指摘 ID、場所、確度が入ります。`niltest.problem_count` は失敗件数とは別に、必須ケースの不足などの検証上の問題数を示します。アプリ設定やミドルウェアの指摘、NilTest の失敗理由を詳しく読むには `--json` を使います。監査が失敗して終了コードが `1` になった場合も JSON を読み取れます。
 
 関連するルートをまとめて比較する場合は、`--context` を繰り返します。
