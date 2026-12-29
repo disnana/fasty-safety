@@ -37,6 +37,10 @@ def translate(language: Language, text: str, **values: str | int) -> str:
 
 
 _JA = {
+    "Registered routes": "登録ルート",
+    "Middleware": "ミドルウェア",
+    "Inputs": "入力元",
+    "Models": "モデル",
     "Missing response model.": "レスポンスモデルがありません。",
     "FastAPI has no response model for this route.": "FastAPI に応答モデルが登録されていません。",
     "Declare a response model or document a scoped exception for a raw response.": "応答モデルを指定するか、直接返す応答には場所を限定した除外理由を記載してください。",

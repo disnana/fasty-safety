@@ -8,14 +8,14 @@ from typing import Literal, NotRequired, TypedDict, cast
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-from ._baseline import DesignChange, TestTask, compare_design
+from ._baseline import DesignChange, TestTask, _compare_specs
 from ._design_document import EndpointDeclaration, GuardScenario, endpoint_document
 from ._evidence import AuthorizationEvidence, capture_authorization_evidence
 from ._i18n import Language, LanguageSetting, translate
 from ._registry import registered_design
-from .audit import AuditData, AuditReport, FindingData, audit
+from .audit import AuditData, AuditReport, FindingData, _audit_specs
 from .authorization import _owner_requirement, _permission_requirement, _role_requirement
-from .design import Auth, AuthorizationOutcome, Config, Design, endpoint_specs
+from .design import Auth, AuthorizationOutcome, Config, Design, EndpointSpecs, endpoint_specs
 from .inspection import RouteData, _inspect, effective_routes
 
 
@@ -158,12 +158,11 @@ def _comparison_problem(
     return None
 
 
-def _review_denial_state(design: Design | None, run: NilTestAudit | None) -> StateReview:
+def _review_denial_state(specs: EndpointSpecs, run: NilTestAudit | None) -> StateReview:
     """Evaluate the complete design, independently of the selected output routes."""
     problems: list[StateProblem] = []
     checked = 0
     statuses = run.case_statuses if run else {}
-    specs = endpoint_specs(design) if design is not None else {}
     uses = Counter(name for spec in specs.values() for name in spec.required_authorization_cases())
     for (method, path), spec in specs.items():
         names = spec.required_authorization_cases()
@@ -218,10 +217,9 @@ def _review_denial_state(design: Design | None, run: NilTestAudit | None) -> Sta
 
 
 def _link_test_gaps(
-    changes: list[DesignChange], design: Design, run: NilTestAudit | None, state: StateReview | None,
+    changes: list[DesignChange], specs: EndpointSpecs, run: NilTestAudit | None, state: StateReview | None,
 ) -> None:
     """Attach only outstanding work to changed routes. Never change the audit verdict."""
-    specs = endpoint_specs(design)
     problems: dict[tuple[str, str], list[StateProblem]] = {}
     if state:
         for issue in state["problems"]:
@@ -255,6 +253,14 @@ def _link_test_gaps(
                         tasks.append({"case_name": None, "condition": review["condition"], "reason": review["status"]})
         if tasks:
             change["next_tests"] = tasks
+
+
+def _display_delta(value: object) -> str:
+    if value is None:
+        return "—"
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return ", ".join(value) or "[]"
+    return str(value)
 
 
 class TargetAuditData(AuditData):
@@ -390,7 +396,7 @@ class TargetAudit:
                 if change["fields"]:
                     text += " — " + ", ".join(change["fields"])
                 for delta in change.get("model_delta", []):
-                    text += f"\n    {delta['field']}: {delta['before']} → {delta['after']}"
+                    text += f"\n    {delta['field']}: {_display_delta(delta['before'])} → {_display_delta(delta['after'])}"
                     if delta.get("fields_equal"):
                         text += " " + translate(language, "(same recorded fields)")
                 if "access_changes" in change:
@@ -469,7 +475,7 @@ def load_config(target: str | None) -> type[Config]:
 
 
 def _route_contexts(
-    app: FastAPI, design: Design | None, route_keys: tuple[tuple[str, str], ...],
+    app: FastAPI, specs: EndpointSpecs, route_keys: tuple[tuple[str, str], ...],
     changes: list[DesignChange] | None,
 ) -> tuple[RouteContext, ...]:
     if not route_keys:
@@ -481,7 +487,6 @@ def _route_contexts(
             for method in route["methods"]:
                 if (method, path) in routes_by_key:
                     routes_by_key[method, path].append(route)
-    specs = endpoint_specs(design) if design is not None else {}
     changed_keys = {(item["method"], item["path"]) for item in changes or ()}
     contexts: list[RouteContext] = []
     for (method, path), routes in routes_by_key.items():
@@ -509,8 +514,7 @@ def _guard_kind(dependency: object) -> str:
     return "custom"
 
 
-def _summary_routes(app: FastAPI, design: Design | None) -> tuple[SummaryRoute, ...]:
-    specs = endpoint_specs(design) if design is not None else {}
+def _summary_routes(app: FastAPI, specs: EndpointSpecs) -> tuple[SummaryRoute, ...]:
     keys = {
         (method, route.path)
         for route in effective_routes(app) if isinstance(route, APIRoute)
@@ -541,18 +545,20 @@ def audit_target(
         design = tuple(design)
     config = load_config(config_target)
 
+    # Share one snapshot within this invocation. Re-read declarations on the next run.
+    specs = endpoint_specs(design) if design is not None else {}
     changes = None
     if baseline is not None:
         if design is None:
             raise ValueError("Baseline comparison requires an explicit or registered design")
-        changes = compare_design(app, design, baseline)
+        changes = _compare_specs(app, specs, baseline)
         if not verbose:
             for change in changes:
                 if change.get("model_delta"):
                     change.pop("model_changes", None)
-    contexts = _route_contexts(app, design, route_keys, changes)
-    structure = audit(app, design=design, config=config, language=language)
-    routes = _summary_routes(app, design) if include_route_index else ()
+    contexts = _route_contexts(app, specs, route_keys, changes)
+    structure = _audit_specs(app, specs if design is not None else None, config, language)
+    routes = _summary_routes(app, specs) if include_route_index else ()
     niltest = None
     if niltest_target is not None:
         assert design is not None
@@ -576,9 +582,9 @@ def audit_target(
             context["suggestion_review"] = _review_suggestions(
                 declaration.get("suggested_cases", []), statuses, evidence,
             )
-    state_review = _review_denial_state(design, niltest) if config.require_unchanged_on_denial else None
+    state_review = _review_denial_state(specs, niltest) if config.require_unchanged_on_denial else None
     if changes and design is not None:
-        _link_test_gaps(changes, design, niltest, state_review)
+        _link_test_gaps(changes, specs, niltest, state_review)
     return TargetAudit(structure, niltest, state_review=state_review,
                        behavior_required=config.require_behavior_tests or config.require_unchanged_on_denial,
                        design_changes=changes, contexts=contexts, routes=routes)

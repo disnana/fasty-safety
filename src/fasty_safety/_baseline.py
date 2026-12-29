@@ -8,7 +8,7 @@ from fastapi import FastAPI
 
 from .inspection import observed_models
 from ._design_document import EndpointDeclaration, endpoint_document
-from .design import Design, endpoint_specs
+from .design import Design, EndpointSpecs, endpoint_specs
 
 
 _ACCESS_FIELDS = {
@@ -116,8 +116,11 @@ def _load_baseline(path: Path) -> dict[tuple[str, str], dict[str, object]]:
 
 
 def compare_design(app: FastAPI, design: Design, baseline: Path) -> list[DesignChange]:
+    return _compare_specs(app, endpoint_specs(design), baseline)
+
+
+def _compare_specs(app: FastAPI, current: EndpointSpecs, baseline: Path) -> list[DesignChange]:
     previous = _load_baseline(baseline)
-    current = endpoint_specs(design)
     models = observed_models(app) if any("observed_models" in row for row in previous.values()) else {}
     changes: list[DesignChange] = []
     for method, path in sorted(previous.keys() | current.keys()):

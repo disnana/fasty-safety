@@ -472,6 +472,11 @@ def test_length_delta_verbose_and_exit_reasons(monkeypatch, capsys, tmp_path, ol
     delta, = change["model_delta"]
     assert delta["field"].endswith(".password.max_length")
     assert (delta["before"], delta["after"]) == (old, new)
+    assert main([*args, "--lang", "ja"]) == 1
+    report = capsys.readouterr().out
+    assert "設計変更" in report and "password.max_length" in report
+    if old is None or new is None:
+        assert "—" in report and "None" not in report
     assert main([*args, "--context", "POST", "/login", "--verbose"]) == 1
     context = json.loads(capsys.readouterr().out)
     assert "model_changes" in context["design_changes"][0]

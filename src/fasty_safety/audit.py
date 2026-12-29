@@ -10,7 +10,7 @@ from fastapi.routing import APIRoute
 from ._i18n import Language, LanguageSetting, resolve_language, translate
 from ._registry import registered_design
 from .authorization import _owner_requirement, _permission_requirement, _role_requirement
-from .design import Auth, Config, Design, EndpointSpec, Ignore, Security, endpoint_specs
+from .design import Auth, Config, Design, EndpointSpec, EndpointSpecs, Ignore, Security, endpoint_specs
 from .inspection import (
     broad_cors, dependency_nodes, dependency_scopes, effective_routes, has_host_restriction, is_builtin_route,
     path_parameters, request_models, RouteIndex,
@@ -231,11 +231,17 @@ def audit(
 ) -> AuditReport:
     if not isinstance(app, FastAPI):
         raise TypeError("Expected a FastAPI application")
-    resolved = resolve_language(config.language if language is None else language)
-    finding = partial(_finding, resolved)
     if design is None:
         design = registered_design(app)
-    specs = endpoint_specs(design) if design is not None else {}
+    return _audit_specs(app, endpoint_specs(design) if design is not None else None, config, language)
+
+
+def _audit_specs(
+    app: FastAPI, declarations: EndpointSpecs | None, config: type[Config], language: LanguageSetting | None,
+) -> AuditReport:
+    resolved = resolve_language(config.language if language is None else language)
+    finding = partial(_finding, resolved)
+    specs = declarations if declarations is not None else {}
     findings = list(_settings(app, resolved))
     matched = set()
     earlier_routes = RouteIndex()
@@ -279,7 +285,7 @@ def audit(
                         "Explain why this route is public in Endpoint.purpose.",
                     ))
                 findings.extend(_endpoint_findings(app, route, specs[key], location, resolved))
-            elif design is None:
+            elif declarations is None:
                 findings.append(_undefined_auth(location, resolved))
             else:
                 findings.append(finding(

@@ -60,6 +60,14 @@ def test_compact_inspection_tracks_declared_sources_and_keeps_distinct_calls(mon
         "request", "cookie", "header",
     }
     assert inspect(app).routes[0].dependencies[0].input_sources[0].name == "token"
+    for lang, heading in (("ja", "依存関数"), ("en", "Dependencies")):
+        assert main(["inspect", "example:app", "--text", "--lang", lang]) == 0
+        text = capsys.readouterr().out
+        assert heading in text and "POST /items/{item}" in text
+        assert "header:token" in text and "use_cache=False" in text
+        assert "private-" not in text
+    with pytest.raises(SystemExit):
+        main(["inspect", "example:app", "--compact", "--text"])
 
 
 def test_inspects_nested_dependencies_and_basic_settings():

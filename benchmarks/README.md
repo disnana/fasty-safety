@@ -1,5 +1,18 @@
 # 1,000 ルートの比較 / 1,000-route comparison
 
+## 0.5.0
+
+| Version | Audit (ms) | Baseline + summary (ms) | Summary (bytes) | Design (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| 0.5.0.dev0 (efab353) | 46.39 | 174.91 | 65,091 | 972,743 |
+| 0.5.0 | 15.94 | 60.48 | 65,091 | 584,740 |
+
+固定パスで正規表現の再生成を省き、監査内で宣言を再利用しました。設計 JSON の項目は維持し、空白を減らしました。動的パス中心のアプリでは結果が変わります。
+
+These paired local medians use the setup below. Static paths skip regex compilation and one audit reuses its declarations. The smaller JSON retains every field. Dynamic paths still require converter validation.
+
+## 開発中の比較 / Earlier measurements
+
 [測定コード](audit_routes.py) は同じ Pydantic 応答モデルを使う固定パスの GET を 1,000 件登録します。各処理を一度実行してから 7 回の中央値を取りました。Windows、Python 3.11、FastAPI 0.170.1、Pydantic 2.14.4 の同一仮想環境で fasty-safety だけを切り替えました。
 
 | Metric | 0.4.0 | 0.5.0.dev0 |

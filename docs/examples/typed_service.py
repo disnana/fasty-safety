@@ -47,7 +47,7 @@ def describe_app(app: FastAPI) -> AppData:
 
 if __name__ == "__main__":
     service = build_app()
-    assert_type(greet(GreetingRequest(name="FastAPI")), GreetingResponse)
+    assert_type(greet(body=GreetingRequest(name="FastAPI")), GreetingResponse)
     route, = inspect(service, route_key=("POST", "/greetings")).routes
     assert route.request_models == ("docs.examples.typed_models.GreetingRequest",)
     assert route.response_model == "docs.examples.typed_models.GreetingResponse"
