@@ -136,7 +136,7 @@ fasty-safety audit main:app --context GET /health --context GET /status
 
 `problems` の `method`・`path`・`condition`・`case_name`（候補に対応するケースを特定できなければ null）から調査先を選びます。`missing_comparison` は比較を追加、`state_changed` は書き込みと比較範囲を調査、`unverified_denial` はテスト結果と HTTP 証拠を確認、`ambiguous_denial` はケース名の共有や同条件のガード重複を確認します。
 
-## 変更したルートの確認漏れを探す（0.5 開発版）
+## 変更したルートの確認漏れを探す
 
 [基準との比較](baseline.md) に `--summary` と NilTest ランナーを指定します。次の例では本人 ID が欠けたケースについて状態比較の記録を確認します。詳細は `--context POST /refresh` で取得できます。
 
@@ -156,7 +156,7 @@ fasty-safety audit main:app --context GET /health --context GET /status
 }
 ```
 
-## 依存関数の入力元をたどる（0.5 開発版）
+## 依存関数の入力元をたどる
 
 ```sh
 fasty-safety inspect main:app --compact

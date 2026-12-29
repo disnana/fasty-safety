@@ -51,9 +51,9 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 
 `case_statuses` は未実行なら `null`、実行時は必須ケース名ごとの結果配列です。空配列は該当名の実行がないことを示します。ケースの入力と応答本文は含みません。
 
-## 0.4 から 0.5 開発版へ移行する
+## 0.4 から 0.5 へ移行する
 
-開発版は GitHub の `main` で試せます。ハンドラーの引数と戻り値に型を書けば、登録された型を追跡できます。独立した設計と照合したい場合は `request` と `response` も宣言します。
+設計 JSON はスキーマ v1 のまま、差分を追いやすいように 1 ルート 1 行で出力します。空白や改行は照合に影響しません。ハンドラーの引数と戻り値に型を書けば、登録された型を追跡できます。独立した設計と照合したい場合は `request` と `response` も宣言します。
 
 1. まず旧版の基準で監査します。0.4 の基準では従来の設計宣言だけを比較します。
 2. `fasty-safety export main:app --format json --check --output candidate.json` で別名保存します。登録型とフィールドをレビューし、CI の読み取り側を更新してから基準を切り替えます。

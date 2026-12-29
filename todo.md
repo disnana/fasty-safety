@@ -26,4 +26,4 @@
 
 - [開発版の CI](https://github.com/disnana/fasty-safety/actions/runs/52487051162) で Python 3.11〜3.14、最小依存・互換性、配布用 wheel、mypy、Pyright を確認。
 - [比較結果](benchmarks/README.md) と [移行手順](docs/baseline.md) を参照。0.4.0 の基準を実際の開発版 wheel に読み込ませ、変更 0 件を確認。
-- 0.5.0.dev0 は開発用。正式公開時には版番号、変更履歴の見出し、PyPI の説明を確定して公開用 CI を実行する。
+- [x] 日英の端末表示、固定パスの監査高速化、スキーマ v1 の JSON 軽量化、0.5.0 の配布説明を整備。

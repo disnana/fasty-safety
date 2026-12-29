@@ -27,7 +27,10 @@ The summary lists declared authorization guards by route. Test authors can share
 
 [開発レシピ](https://disnana.github.io/fasty-safety/recipes.html) · [Development recipes](https://disnana.github.io/fasty-safety/en/recipes.html)
 
-## Changes in 0.5.0.dev0 / 0.5.0.dev0 の変更点
+## Changes in 0.5.0 / 0.5.0 の変更点
+
+- Read dependency trees with `fasty-safety inspect main:app --text --lang en`. Use `export main:app --format md` for a shareable design review. JSON keeps schema v1 with one endpoint per line.
+- `fasty-safety inspect main:app --text --lang ja` で依存関係を端末に表示できます。共有には Markdown、基準照合には 1 ルート 1 行にまとめた JSON を使えます。
 
 - `inspect --compact` shows parameter sources and references repeated dependencies. `model_delta` highlights changed fields and length limits. Failed audits include `reasons`.
 - `inspect --compact` で引数の入力元をたどり、`model_delta` でフィールドや長さ制約の変更を確認できます。監査失敗時は `reasons` に理由が出ます。

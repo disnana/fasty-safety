@@ -51,9 +51,9 @@ Pass the declared method and path to `--context`. Quote templates such as `'/pos
 
 `case_statuses` is null before a run. For a declared route it lists each required name and its statuses. An empty array means no matching execution. Inputs and response bodies are omitted.
 
-## Upgrade from 0.4 to the 0.5 development version
+## Upgrade from 0.4 to 0.5
 
-Use a checkout of `main` for this preview. You can keep a handler's body and return types in its signature. Declare `request` and `response` separately when you need an independent contract.
+Schema v1 now puts one endpoint on each line for easier diffs. Whitespace does not affect comparisons. You can keep a handler's body and return types in its signature. Declare `request` and `response` separately when you need an independent contract.
 
 1. Run the old baseline first. A 0.4 file still checks the original declaration fields.
 2. Export to a new file with `fasty-safety export main:app --format json --check --output candidate.json`. Review the registered types and fields before replacing your baseline. Upgrade the CI reader before changing the file.

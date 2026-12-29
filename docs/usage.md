@@ -6,7 +6,7 @@ FastAPI アプリのルートと依存関係を調べ、Python で宣言した�
 
 ## インストール
 
-Python 3.11 以上の仮想環境で、通常は [PyPI の安定版](https://pypi.org/project/fasty-safety/) を使います。0.4.0 の依存条件は `fastapi>=0.121,<1`、`pydantic>=2.9,<3` です。
+Python 3.11 以上の仮想環境で、通常は [PyPI の安定版](https://pypi.org/project/fasty-safety/) を使います。0.5.0 の依存条件は `fastapi>=0.121,<1`、`pydantic>=2.9,<3` です。
 
 ```sh
 python -m pip install fasty-safety
@@ -39,6 +39,16 @@ python -m mypy
 ```
 
 ## 既存アプリを検査する
+
+端末で入力元と依存関数の階層を読むには `--text` を指定します。言語は OS に従い、`--lang ja` または `--lang en` で切り替えられます。表示は登録された宣言です。依存関数の実行回数や認可の成否は示しません。
+
+```sh
+fasty-safety inspect main:app --text --lang ja
+fasty-safety audit main:app --lang ja
+fasty-safety export main:app --format md --lang ja
+```
+
+設計を共有するときは Markdown、[基準との比較](baseline.md)には JSON が便利です。次の `inspect` は既定の JSON を出力します。
 
 ```sh
 fasty-safety inspect main:app
@@ -200,7 +210,7 @@ class AdminReport(Endpoint, method=GET, path="/admin/report"):
         return StatusResponse(status="ok")
 ```
 
-0.5 開発版では短い処理は静的な `handler` に直接書き、長い処理は `@AdminReport.bind` で外に分けられます。どちらも通常の関数の型を保ちます。IDE の定義ジャンプや mypy・Pyright の検査を重視する場合は、基底クラスと `method=GET, path=...` を明記します。動的な `GET("/...")` も引き続き利用できます。
+0.5 では短い処理は静的な `handler` に直接書き、長い処理は `@AdminReport.bind` で外に分けられます。どちらも通常の関数の型を保ちます。IDE の定義ジャンプや mypy・Pyright の検査を重視する場合は、基底クラスと `method=GET, path=...` を明記します。動的な `GET("/...")` も引き続き利用できます。
 
 ロールと権限は認証済みの利用者についてサーバー側で取得します。NilTest では未認証、ロール不一致、権限不足、許可をそれぞれ確認できます。
 

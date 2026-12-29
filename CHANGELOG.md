@@ -1,6 +1,10 @@
 # 変更履歴 / Changelog
 
-## 0.5.0 — 開発中 / Unreleased
+## 0.5.0
+
+- 端末でルート、入力元、依存関数を日英表示。Read routes, inputs and dependency trees with `inspect --text --lang ja` or `--lang en`.
+- `.bind` の引数と戻り値を `ParamSpec` で明示。Preserve parameter names and return types for typed handlers.
+- 固定パスの監査を高速化し、設計 JSON を 1 ルート 1 行に圧縮。Reuse declarations within one audit and keep schema v1 compatible.
 
 - `inspect --compact` で依存を参照形式にし、各関数の入力元を表示。Inspect declared input sources and compact repeated dependency declarations.
 - 入力の最小・最大長とモデル差分を `model_delta` に表示。全体の比較は `--verbose`。Review length constraints and concise model changes, with full details via `--verbose`.

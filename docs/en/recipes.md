@@ -136,7 +136,7 @@ With [state checks enabled](authorization-testing.md#denial-state), read `state_
 
 Use each problem's `method`, `path`, `condition` and `case_name` (null for an unmatched suggestion). For `missing_comparison`, add the comparison. For `state_changed`, inspect the write and the snapshot. For `unverified_denial`, verify the case and its HTTP evidence. For `ambiguous_denial`, check for shared case names or multiple matching guards.
 
-## Find missing evidence on a changed route (0.5 preview)
+## Find missing evidence on a changed route
 
 Run [a baseline comparison](baseline.md) with `--summary` and your NilTest runner. If you see the following task, inspect the missing actor case and add a comparison of the protected state. Look up the route with `--context POST /refresh`.
 
@@ -156,7 +156,7 @@ Run [a baseline comparison](baseline.md) with `--summary` and your NilTest runne
 }
 ```
 
-## Trace dependency inputs (0.5 preview)
+## Trace dependency inputs
 
 ```sh
 fasty-safety inspect main:app --compact

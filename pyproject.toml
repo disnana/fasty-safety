@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fasty-safety"
-version = "0.5.0.dev0"
+version = "0.5.0"
 authors = [{name = "disnana and contributors"}]
 license = "MIT"
 license-files = ["LICENSE"]

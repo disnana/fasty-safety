@@ -4,7 +4,7 @@
 
 ## Installation
 
-Use a Python 3.11+ virtual environment. We recommend the [stable PyPI release](https://pypi.org/project/fasty-safety/) for most projects. Version 0.4.0 requires `fastapi>=0.121,<1` and `pydantic>=2.9,<3`.
+Use a Python 3.11+ virtual environment. We recommend the [stable PyPI release](https://pypi.org/project/fasty-safety/) for most projects. Version 0.5.0 requires `fastapi>=0.121,<1` and `pydantic>=2.9,<3`.
 
 ```sh
 python -m pip install fasty-safety
@@ -37,6 +37,16 @@ python -m mypy
 ```
 
 ## Inspect, audit, or export an existing app
+
+Use `--text` to trace inputs and nested dependencies in a terminal. The language follows the OS unless you pass `--lang en` or `--lang ja`. The tree shows declarations. It cannot tell you invocation counts or authorization outcomes.
+
+```sh
+fasty-safety inspect main:app --text --lang en
+fasty-safety audit main:app --lang en
+fasty-safety export main:app --format md --lang en
+```
+
+Use Markdown for sharing and JSON for [baseline checks](baseline.md). The following `inspect` command uses the default JSON output.
 
 ```sh
 fasty-safety inspect main:app
@@ -130,7 +140,7 @@ class AdminReport(Endpoint, method=GET, path="/admin/report"):
         return StatusResponse(status="ok")
 ```
 
-For the 0.5 development version, use a static `handler` for a short operation and `@AdminReport.bind` for a longer function. Both preserve normal Python signatures. A static base class with `method=GET, path=...` supports IDE navigation and checking with mypy and Pyright. The dynamic `GET("/...")` shorthand remains available at runtime.
+In 0.5, use a static `handler` for a short operation and `@AdminReport.bind` for a longer function. Both preserve normal Python signatures. A static base class with `method=GET, path=...` supports IDE navigation and checking with mypy and Pyright. The dynamic `GET("/...")` shorthand remains available at runtime.
 
 Resolve the authenticated caller's role and permissions on the server. Use NilTest to cover unauthenticated requests, a role mismatch, a missing permission, and a permitted request.
 
