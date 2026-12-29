@@ -14,7 +14,7 @@ from ._i18n import Language, LanguageSetting, resolve_language, translate
 from ._registry import registered_design
 from .audit import AuditReport, audit
 from .design import Config, Design, _METHODS, endpoint_specs
-from .inspection import DependencyInfo, effective_routes, inspect
+from .inspection import DependencyInfo, effective_routes, inspect, observed_models
 
 
 def _dependency_notes(
@@ -136,6 +136,9 @@ def _export_with_report(
             "source": document_source,
             "endpoints": [endpoint_document(spec) for spec in specs],
         }
+        models = observed_models(app)
+        for entry in document["endpoints"]:
+            entry["observed_models"] = models.get((entry["method"], entry["path"]), [])
         if include_audit:
             report = audit(app, design=tuple(spec.declaration for spec in specs),
                            config=config, language=resolved_language)

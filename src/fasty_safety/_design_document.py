@@ -1,7 +1,7 @@
 from enum import Enum
 from functools import partial
 from html import escape
-from typing import Literal, NotRequired, TypedDict, get_args, get_origin
+from typing import Literal, NotRequired, TypedDict
 
 from fastapi.params import Depends
 
@@ -9,7 +9,7 @@ from ._i18n import Language, translate
 from .audit import AuditData, AuditReport
 from .authorization import _owner_requirement, _permission_requirement, _role_requirement
 from .design import Endpoint, EndpointSpec, _as_dependency, _items
-from .inspection import _name
+from .inspection import ObservedModels, _model_name, _name
 
 
 class DependencyDeclaration(TypedDict):
@@ -75,6 +75,7 @@ class EndpointDeclaration(TypedDict):
     authorization: list[AuthorizationDeclaration]
     unmapped_authorization: tuple[str, ...]
     required_authorization_cases: tuple[str, ...]
+    observed_models: NotRequired[list[ObservedModels]]
     suggested_cases: NotRequired[list[GuardScenario]]
 
 
@@ -106,20 +107,6 @@ def _dependency_document(dependency: Depends) -> DependencyDeclaration:
         result["actor_id_source"] = _name(ownership.actor_id)
         result["owner_id_source"] = _name(ownership.owner_id)
     return result
-
-
-def _model_name(model: object) -> str | None:
-    if model is None:
-        return None
-    if (origin := get_origin(model)) is None:
-        return _name(model)
-    # A type annotation can contain arbitrary literal values. Record type names only.
-    arguments = [
-        _model_name(argument) or "None"
-        if isinstance(argument, type) or get_origin(argument) is not None else "..."
-        for argument in get_args(model)
-    ]
-    return f"{_name(origin)}[{', '.join(arguments)}]"
 
 
 def _authorization_document(declaration: type[Endpoint]) -> list[AuthorizationDeclaration]:
@@ -231,6 +218,13 @@ def render_markdown(document: DesignDocument, language: Language, report: AuditR
         ):
             if value is not None:
                 lines.append(f"- {t(label)}: {_code(str(value))}")
+        for models in item.get("observed_models", []):
+            if models["request_models"]:
+                lines.append(f"- {t('Observed request models')}: " + ", ".join(
+                    _code(model) for model in models["request_models"]
+                ))
+            if models["response_model"] is not None:
+                lines.append(f"- {t('Observed response model')}: {_code(models['response_model'])}")
         for label, dependencies in (
             ("Dependencies", item["dependencies"]), ("Authorization checks", item["checks"]),
         ):

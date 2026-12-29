@@ -4,7 +4,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from copy import copy
 from dataclasses import asdict, dataclass
 import re
-from typing import TypedDict, cast
+from typing import TypedDict, cast, get_args, get_origin
 
 from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
@@ -89,6 +89,43 @@ def _name(value: object) -> str:
     module = getattr(value, "__module__", type(value).__module__)
     name = getattr(value, "__qualname__", type(value).__qualname__)
     return f"{module}.{name}"
+
+
+def _model_name(model: object) -> str | None:
+    if model is None:
+        return None
+    if (origin := get_origin(model)) is None:
+        return _name(model)
+    # A type annotation can contain arbitrary literal values. Record type names only.
+    arguments = [
+        _model_name(argument) or "None"
+        if isinstance(argument, type) or get_origin(argument) is not None else "..."
+        for argument in get_args(model)
+    ]
+    return f"{_name(origin)}[{', '.join(arguments)}]"
+
+
+class ObservedModels(TypedDict):
+    request_models: list[str]
+    response_model: str | None
+
+
+def observed_models(app: FastAPI) -> dict[tuple[str, str], list[ObservedModels]]:
+    """Index registered body and response types without expanding dependency metadata."""
+    index: dict[tuple[str, str], list[ObservedModels]] = {}
+    for route in effective_routes(app):
+        if isinstance(route, APIRoute):
+            models: ObservedModels = {
+                "request_models": _body_names(route),
+                "response_model": _model_name(route.response_model),
+            }
+            for method in route.methods or ():
+                index.setdefault((method, route.path), []).append(models)
+    return index
+
+
+def _body_names(route: APIRoute) -> list[str]:
+    return [_model_name(model) or "None" for model in request_models(route)]
 
 
 def effective_routes(app: FastAPI) -> Iterator[BaseRoute]:
@@ -280,9 +317,9 @@ def _inspect(app: FastAPI, route_keys: set[tuple[str, str]] | None) -> AppInfo:
             path_parameters=path_parameters(api_route) if api_route is not None else (),
             dependencies=tuple(_dependency_info(node) for node in api_route.dependant.dependencies)
             if api_route is not None else (),
-            request_models=tuple(_name(model) for model in request_models(api_route))
+            request_models=tuple(_body_names(api_route))
             if api_route is not None else (),
-            response_model=_name(api_route.response_model)
+            response_model=_model_name(api_route.response_model)
             if api_route is not None and api_route.response_model is not None else None,
             status_code=api_route.status_code if api_route is not None else None,
             deprecated=bool(getattr(route, "deprecated", False)),

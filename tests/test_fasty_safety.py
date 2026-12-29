@@ -408,6 +408,44 @@ def test_registers_and_inspects_a_typed_request_and_response():
         assert response.json() == {"name": "fasty-safety"}
 
 
+def test_annotation_only_models_are_reviewable_without_redeclaring_them(tmp_path):
+    from fasty_safety._baseline import compare_design
+
+    class Body(BaseModel):
+        name: str
+
+    class Echo(Endpoint, method=POST, path="/echo"):
+        auth = Auth.PUBLIC
+
+    @Echo.bind
+    def echo(body: Body) -> list[Body]:
+        return [body]
+
+    app = quiet_app()
+    register(app, Echo)
+    data = json.loads(export_design(app, format="json", include_audit=False))
+    row, = data["endpoints"]
+    assert row["request"] is row["response"] is None
+    observed, = row["observed_models"]
+    body, = observed["request_models"]
+    assert body.endswith(".Body")
+    assert observed["response_model"] == inspect(app).routes[0].response_model == f"builtins.list[{body}]"
+    assert "Observed response model" in export_design(app, format="md", language="en")
+
+    baseline = tmp_path / "design.json"
+    baseline.write_text(json.dumps(data))
+    assert compare_design(app, Echo, baseline) == []
+    observed["response_model"] = "builtins.list[builtins.str]"
+    baseline.write_text(json.dumps(data))
+    change, = compare_design(app, Echo, baseline)
+    assert change["fields"] == ["observed_models"]
+    assert change["model_changes"]["before"] == [observed]
+    assert change["model_changes"]["after"][0]["response_model"] == f"builtins.list[{body}]"
+    del row["observed_models"]
+    baseline.write_text(json.dumps(data))
+    assert compare_design(app, Echo, baseline) == []
+
+
 def test_registration_is_atomic_and_invalidates_cached_openapi():
     # The legacy FastAPI encoder checks v1 models via Pydantic's __fields__ shim.
     if version("fastapi").startswith("0.121.") and version("pydantic").startswith("2.9."):

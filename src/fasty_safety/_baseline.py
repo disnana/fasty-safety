@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict
 
+from fastapi import FastAPI
+
+from .inspection import observed_models
 from ._design_document import EndpointDeclaration, endpoint_document
 from .design import Design, endpoint_specs
 
@@ -24,6 +27,7 @@ class DesignChange(TypedDict):
     path: str
     kind: Literal["added", "removed", "changed"]
     fields: list[str]
+    model_changes: NotRequired[AccessChange]
     access_changes: NotRequired[dict[str, AccessChange]]
 
 
@@ -34,7 +38,7 @@ def _load_baseline(path: Path) -> dict[tuple[str, str], dict[str, object]]:
         raise ValueError("Expected a fasty-safety JSON design with schema_version 1")
     entries = {}
     for row in document["endpoints"]:
-        if not isinstance(row, dict) or row.keys() - {"suggested_cases"} != EndpointDeclaration.__required_keys__:
+        if not isinstance(row, dict) or row.keys() - {"suggested_cases", "observed_models"} != EndpointDeclaration.__required_keys__:
             raise ValueError("Invalid endpoint fields in design baseline")
         method, route = row["method"], row["path"]
         if not isinstance(method, str) or not method or not isinstance(route, str) or not route.startswith("/"):
@@ -45,9 +49,10 @@ def _load_baseline(path: Path) -> dict[tuple[str, str], dict[str, object]]:
     return entries
 
 
-def compare_design(design: Design, baseline: Path) -> list[DesignChange]:
+def compare_design(app: FastAPI, design: Design, baseline: Path) -> list[DesignChange]:
     previous = _load_baseline(baseline)
     current = endpoint_specs(design)
+    models = observed_models(app) if any("observed_models" in row for row in previous.values()) else {}
     changes: list[DesignChange] = []
     for method, path in sorted(previous.keys() | current.keys()):
         key = method, path
@@ -60,6 +65,8 @@ def compare_design(design: Design, baseline: Path) -> list[DesignChange]:
             before = previous[key]
             after = dict(endpoint_document(current[key]))
             after.pop("suggested_cases", None)
+            if "observed_models" in before:
+                after["observed_models"] = models.get(key, [])
             fields = sorted(
                 name for name, value in after.items()
                 if json.dumps(before[name], sort_keys=True) != json.dumps(value, sort_keys=True)
@@ -70,6 +77,8 @@ def compare_design(design: Design, baseline: Path) -> list[DesignChange]:
                     field: {"before": before[field], "after": after[field]}
                     for field in fields if field in _ACCESS_FIELDS
                 }
+                if "observed_models" in fields:
+                    change["model_changes"] = {"before": before["observed_models"], "after": after["observed_models"]}
                 if access:
                     change["access_changes"] = access
                 changes.append(change)

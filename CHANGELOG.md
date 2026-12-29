@@ -1,5 +1,9 @@
 # 変更履歴 / Changelog
 
+## 0.5.0 — 開発中 / Unreleased
+
+- 登録済みの入出力型を設計出力に含め、型注釈に由来する変更も基準と照合します。Track FastAPI's registered body and response types in design exports and baseline comparisons.
+
 ## 0.4.0
 
 - `require_unchanged_on_denial` で拒否後の状態比較を必須化し、`state_review` で記録漏れと変化を区別。Require unchanged state after denial and distinguish missing comparisons from reported changes.

@@ -50,3 +50,7 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 `--context` は宣言どおりのメソッドとパスを指定します。変数を含むパスは `'/posts/{post_id}'` のように引用します。JSON の `application` と終了コードは全体、`context`、`findings`、`design_changes` は対象ルートの詳細です。ほかのルートに原因がある場合は `--context` を外して `--json` で確認します。
 
 `case_statuses` は未実行なら `null`、実行時は必須ケース名ごとの結果配列です。空配列は該当名の実行がないことを示します。ケースの入力と応答本文は含みません。
+
+## 型注釈から登録したモデルを追う（0.5 開発版）
+
+独立した設計宣言が不要なら、リクエストと戻り値の型はハンドラーに一度だけ書けます。新しい設計出力の `observed_models` には、同じメソッドとパスで FastAPI が実際に登録した型が並びます。該当ルートがなければ空配列です。型名やリストの要素型が変わると `design_changes[].model_changes` に変更前後が出ます。同名クラス内部のフィールド変更は比較しません。旧版の基準では従来どおり宣言だけを比較します。登録型も追うには新しい出力をレビューして基準を更新します。

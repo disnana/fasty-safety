@@ -50,3 +50,7 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 Pass the declared method and path to `--context`. Quote templates such as `'/posts/{post_id}'`. The exit code and `application` cover the whole app. The route details are in `context`, `findings` and `design_changes`. Run with `--json` alone to investigate issues elsewhere.
 
 `case_statuses` is null before a run. For a declared route it lists each required name and its statuses. An empty array means no matching execution. Inputs and response bodies are omitted.
+
+## Follow annotated models (0.5 development)
+
+Keep the body and return type on the handler when you do not need a separate declaration. New exports keep FastAPI's registered types in `observed_models` for each method and path. An empty list means no matching FastAPI route. The CLI reports model name changes in `design_changes[].model_changes`, including generic arguments such as the item type of a list. This comparison does not inspect fields inside an unchanged class. Older baselines still compare declarations. Review a fresh export to start tracking registered models.

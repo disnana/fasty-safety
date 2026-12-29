@@ -483,7 +483,7 @@ def audit_target(
     if baseline is not None:
         if design is None:
             raise ValueError("Baseline comparison requires an explicit or registered design")
-        changes = compare_design(design, baseline)
+        changes = compare_design(app, design, baseline)
     contexts = _route_contexts(app, design, route_keys, changes)
     structure = audit(app, design=design, config=config, language=language)
     routes = _summary_routes(app, design) if include_route_index else ()
