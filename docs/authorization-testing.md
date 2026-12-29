@@ -78,3 +78,21 @@ record_authorization_evidence(
 ```
 
 値は従来どおり NilTest の期待結果でも検証します。`audit --context ... --niltest ...` は、一意に実行された必須ケースにこの記録を結び付けます。入力、レスポンス本文、ヘッダー、DB の内容は自動で取り込みません。ケース名や設計の説明文にも資格情報を入れないでください。記録が存在しても、判定は `case_statuses` で確認します。
+
+## 拒否後の状態維持を必須にする {#denial-state}
+
+```python
+from fasty_safety import Config
+
+
+class CIConfig(Config):
+    require_unchanged_on_denial = True
+```
+
+上記の CLI・pytest の設定で有効にします。既定は無効で、有効にすると NilTest ランナーも必須です。リクエスト前に保護対象の値をコピーし、書き込みの完了を待って再取得します。上の例のように比較結果を `state_unchanged` に渡します。監査ログへの追記など、意図した変化は比較対象から外します。
+
+- 必須の `anonymous`・`forbidden` と標準ガードの各候補に 401・403 の証拠が必要です。標準ガードには具体的な条件名を、独自の拒否には `forbidden` を使います。
+- 必須ケースに記録した拒否（401・403・422）ごとに比較が必要です。422 だけではガードの拒否を確認できません。成功した書き込みを含む `concurrent` の観測は対象外です。
+- 任意名の独自ケースは記録がないと拒否と特定できません。明示的に記録してください。比較範囲と結果はテストが提供します。監査側で DB を直接検査する機能はありません。
+
+[JSON の読み方](recipes.md#state-review) · [試験アプリの検証例](validation.md)

@@ -15,7 +15,7 @@ from ._i18n import Language, LanguageSetting, translate
 from ._registry import registered_design
 from .audit import AuditData, AuditReport, FindingData, audit
 from .authorization import _owner_requirement, _permission_requirement, _role_requirement
-from .design import Auth, Config, Design, endpoint_specs
+from .design import Auth, AuthorizationOutcome, Config, Design, endpoint_specs
 from .inspection import RouteData, _inspect, effective_routes
 
 
@@ -126,7 +126,99 @@ def _review_suggestions(
     return reviews
 
 
+StateReason = Literal["missing_comparison", "state_changed", "unverified_denial", "ambiguous_denial"]
+
+
+class StateProblem(TypedDict):
+    method: str
+    path: str
+    condition: str
+    case_name: str | None
+    reason: StateReason
+
+
+class StateReview(TypedDict):
+    required: bool
+    passed: bool
+    checked_count: int
+    problems: list[StateProblem]
+
+
+def _comparison_problem(
+    unchanged: bool | None, codes: set[int], *, shared: bool, passed: bool,
+) -> StateReason | None:
+    if unchanged is False:
+        return "state_changed"
+    if shared:
+        return "ambiguous_denial"
+    if not passed or not codes <= {401, 403, 422}:
+        return "unverified_denial"
+    if unchanged is None:
+        return "missing_comparison"
+    return None
+
+
+def _review_denial_state(design: Design | None, run: NilTestAudit | None) -> StateReview:
+    """Evaluate the complete design, independently of the selected output routes."""
+    problems: list[StateProblem] = []
+    checked = 0
+    statuses = run.case_statuses if run else {}
+    specs = endpoint_specs(design) if design is not None else {}
+    uses = Counter(name for spec in specs.values() for name in spec.required_authorization_cases())
+    for (method, path), spec in specs.items():
+        names = spec.required_authorization_cases()
+        evidence = {name: run.case_evidence[name] for name in names if run and name in run.case_evidence}
+        suggestions = endpoint_document(spec).get("suggested_cases", []) if spec.checks else []
+        for review in _review_suggestions(suggestions, statuses, evidence):
+            if review["status"] != "denial_verified":
+                problems.append({
+                    "method": method, "path": path, "condition": review["condition"], "case_name": None,
+                    "reason": "ambiguous_denial" if review["status"] == "ambiguous" else "unverified_denial",
+                })
+
+        # Explicit outcomes need their own denial even when another case covers the guard.
+        anonymous = spec.authorization_case_name(AuthorizationOutcome.ANONYMOUS)
+        forbidden = spec.authorization_case_name(AuthorizationOutcome.FORBIDDEN)
+        for name in names:
+            verified = False
+            unique_pass = statuses.get(name) == ["passed"] and uses[name] == 1
+            for observation in evidence.get(name, []):
+                codes = set(observation["http_statuses"])
+                condition = observation["condition"]
+                # A concurrent success and denial share a write, so compare only isolated denials.
+                if not codes.intersection({401, 403, 422}):
+                    continue
+                if condition == "concurrent" and any(200 <= code < 300 for code in codes):
+                    continue
+                if unique_pass and codes <= {401, 403}:
+                    if name == anonymous and condition == "anonymous":
+                        verified = True
+                    if name == forbidden and condition in {
+                        "forbidden", "different_role", "missing_permission", "different_owner",
+                        "missing_owner", "missing_actor", "different_session",
+                    }:
+                        verified = True
+                reason = _comparison_problem(
+                    observation.get("state_unchanged"), codes, shared=uses[name] > 1, passed=unique_pass,
+                )
+                if reason is None:
+                    checked += 1
+                    continue
+                problems.append({
+                    "method": method, "path": path, "condition": condition, "case_name": name,
+                    "reason": reason,
+                })
+            if name in (anonymous, forbidden) and not verified:
+                problems.append({
+                    "method": method, "path": path, "condition": "anonymous" if name == anonymous else "forbidden",
+                    "case_name": name, "reason": "unverified_denial",
+                })
+    return {"required": True, "passed": run is not None and not problems,
+            "checked_count": checked, "problems": problems}
+
+
 class TargetAuditData(AuditData):
+    state_review: NotRequired[StateReview]
     design_changes: NotRequired[list[DesignChange]]
     structure_passed: bool
     behavior: Literal["not_run", "passed", "failed"]
@@ -142,6 +234,7 @@ class TargetAudit:
     design_changes: list[DesignChange] | None = None
     contexts: tuple[RouteContext, ...] = ()
     routes: tuple[SummaryRoute, ...] = ()
+    state_review: StateReview | None = None
 
     def _application_data(self) -> dict[str, object]:
         return {
@@ -149,6 +242,7 @@ class TargetAudit:
             "structure_passed": self.structure.passed,
             "behavior": self.behavior,
             "behavior_required": self.behavior_required,
+            **({"state_review": self.state_review} if self.state_review is not None else {}),
             "finding_count": len(self.structure.findings),
             "change_count": len(self.design_changes) if self.design_changes is not None else None,
         }
@@ -210,7 +304,7 @@ class TargetAudit:
 
     @property
     def passed(self) -> bool:
-        if self.design_changes:
+        if self.design_changes or (self.state_review is not None and not self.state_review["passed"]):
             return False
         if self.niltest is None:
             return self.structure.passed and not self.behavior_required
@@ -245,6 +339,12 @@ class TargetAudit:
                     auth = change["access_changes"].get("auth")
                     if auth:
                         text += f" ({auth['before']} → {auth['after']})"
+        if self.state_review is not None:
+            status = translate(language, "Passed" if self.state_review["passed"] else "Failed")
+            text += "\n" + translate(language, "Denial state checks: {status}", status=status)
+            for issue in self.state_review["problems"]:
+                text += f"\n  {issue['method']} {issue['path']} [{issue['condition']}] "
+                text += translate(language, issue["reason"])
         if self.behavior_required and self.niltest is None:
             text += "\n" + translate(language, "Behavior tests are required. Provide a NilTest runner.")
         if self.niltest is not None:
@@ -265,6 +365,8 @@ class TargetAudit:
         }
         if self.design_changes is not None:
             data["design_changes"] = self.design_changes
+        if self.state_review is not None:
+            data["state_review"] = self.state_review
         if self.behavior_required:
             data["behavior_required"] = True
         if self.niltest is not None:
@@ -408,7 +510,9 @@ def audit_target(
             context["suggestion_review"] = _review_suggestions(
                 declaration.get("suggested_cases", []), statuses, evidence,
             )
-    return TargetAudit(structure, niltest, behavior_required=config.require_behavior_tests,
+    state_review = _review_denial_state(design, niltest) if config.require_unchanged_on_denial else None
+    return TargetAudit(structure, niltest, state_review=state_review,
+                       behavior_required=config.require_behavior_tests or config.require_unchanged_on_denial,
                        design_changes=changes, contexts=contexts, routes=routes)
 
 

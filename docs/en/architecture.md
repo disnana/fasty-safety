@@ -37,6 +37,7 @@ Each registration or audit builds its own literal path index and dynamic pattern
 | --- | --- | --- |
 | `mode = Mode.STRICT` | Lifespan wrapped by `protect()` | Raises `AuditError` on remaining findings when lifespan runs |
 | `strict_ignores = True` | Every structural audit | Requires a reason and location, and filters by rule ID and location |
+| `require_unchanged_on_denial = True` | CLI / pytest | [Require state comparisons after denial](authorization-testing.md#denial-state) |
 | `require_behavior_tests = True` | CLI audit and pytest audit item | Omitting the runner fails the overall result with `behavior=not_run` |
 
 The reason documents an exception for reviewers. All findings sharing the rule and location are filtered together. Audit again after adding routes at runtime.

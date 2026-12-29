@@ -129,3 +129,9 @@ fasty-safety audit main:app --context GET /health --context GET /status
 ```
 
 2件以上の異なるルートを選ぶと、結果は共通の `application` と、指定順の `route_contexts` に分かれます。各要素には従来どおり `context`、`findings`、比較時の `design_changes` が入ります。同じルートは一度だけ含まれます。構造監査と、指定した場合の NilTest は一度ずつ実行されます。未登録でも保存済み設計との差分にあるルートは選べます。どの情報にも存在しないルートを指定すると終了コードは `2` です。
+
+## 状態比較の漏れを探す {#state-review}
+
+[状態維持を必須にした場合](authorization-testing.md#denial-state)、`--json` は `state_review`、`--summary` と `--context` は `application.state_review` を読みます。項目がなければ設定は無効です。`behavior` が `passed` でも状態確認に失敗すれば終了コードは 1 です。判定はアプリ全体が対象で、`checked_count` は状態維持を確認できた観測数です。
+
+`problems` の `method`・`path`・`condition`・`case_name`（候補に対応するケースを特定できなければ null）から調査先を選びます。`missing_comparison` は比較を追加、`state_changed` は書き込みと比較範囲を調査、`unverified_denial` はテスト結果と HTTP 証拠を確認、`ambiguous_denial` はケース名の共有や同条件のガード重複を確認します。

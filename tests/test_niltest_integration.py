@@ -310,6 +310,93 @@ def test_suggestion_review_requires_unambiguous_passing_denial(results, http_sta
         assert all(item["case_names"] == [] for item in reviews)
 
 
+@pytest.mark.parametrize(
+    ("comparison", "reason"),
+    [(True, None), (None, "missing_comparison"), (False, "state_changed")],
+)
+def test_state_gate_reviews_each_denial_across_outputs(monkeypatch, capsys, comparison, reason):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    monkeypatch.setattr(niltest_authorization.CIConfig, "require_unchanged_on_denial", True)
+
+    def runner(application):
+        result = run_authorization_cases(application)
+        anonymous, member, permission, _ = result.scenarios[0].cases
+        for case, condition in [(anonymous, "anonymous"), (member, "different_role"),
+                                (permission, "missing_permission")]:
+            record_authorization_evidence(
+                case.name, condition=condition, http_statuses=(int(case.actual),), state_unchanged=True,
+            )
+        # One complete observation cannot cover another request with the same condition.
+        record_authorization_evidence(
+            member.name, condition="different_role", http_statuses=(403,), state_unchanged=comparison,
+        )
+        return result
+
+    monkeypatch.setattr(niltest_authorization, "run_authorization_cases", runner)
+    args = ["audit", f"{EXAMPLE}:app", "--config", f"{EXAMPLE}:CIConfig",
+            "--niltest", f"{EXAMPLE}:run_authorization_cases"]
+    for options in (["--json"], ["--summary"], ["--context", "GET", "/admin/report"]):
+        assert main([*args, *options]) == int(reason is not None)
+        output = json.loads(capsys.readouterr().out)
+        verdict = output.get("application", output)
+        assert verdict["behavior"] == "passed" and verdict["structure_passed"]
+        review = verdict["state_review"]
+        assert review["passed"] == verdict["passed"] == (reason is None)
+        assert review["checked_count"] == (4 if reason is None else 3)
+        assert review["problems"] == ([] if reason is None else [{
+            "method": "GET", "path": "/admin/report", "condition": "different_role",
+            "case_name": "GET /admin/report [forbidden]", "reason": reason,
+        }])
+
+
+def test_state_gate_requires_runner_and_denials_even_when_cases_pass(monkeypatch, capsys):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    monkeypatch.setattr(niltest_authorization.CIConfig, "require_behavior_tests", False)
+    monkeypatch.setattr(niltest_authorization.CIConfig, "require_unchanged_on_denial", True)
+    args = ["audit", f"{EXAMPLE}:app", "--config", f"{EXAMPLE}:CIConfig"]
+    assert main([*args, "--json"]) == 1
+    skipped = json.loads(capsys.readouterr().out)
+    assert skipped["behavior_required"] and skipped["behavior"] == "not_run"
+    assert not skipped["state_review"]["passed"]
+    args.extend(["--niltest", f"{EXAMPLE}:run_authorization_cases"])
+    assert main([*args, "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["niltest"]["passed"]
+    problems = result["state_review"]["problems"]
+    assert {item["reason"] for item in problems} == {"unverified_denial"}
+    assert {item["condition"] for item in problems} == {
+        "different_role", "missing_permission", "anonymous", "forbidden",
+    }
+    assert main([*args, "--lang", "ja"]) == 1
+    assert "拒否後の状態維持" in capsys.readouterr().out
+
+
+def test_state_gate_does_not_accept_validation_as_guard_evidence(monkeypatch, capsys):
+    monkeypatch.setattr(_config, "_MODE", "test")
+    monkeypatch.setattr(niltest_authorization.CIConfig, "require_unchanged_on_denial", True)
+
+    def runner(application):
+        result = run_authorization_cases(application)
+        anonymous, member, permission, _ = result.scenarios[0].cases
+        for case, condition, status in [
+            (anonymous, "anonymous", 401), (member, "different_role", 403),
+            (permission, "missing_permission", 422),
+        ]:
+            record_authorization_evidence(
+                case.name, condition=condition, http_statuses=(status,), state_unchanged=True,
+            )
+        return result
+
+    monkeypatch.setattr(niltest_authorization, "run_authorization_cases", runner)
+    assert main(["audit", f"{EXAMPLE}:app", "--config", f"{EXAMPLE}:CIConfig",
+                 "--niltest", f"{EXAMPLE}:run_authorization_cases", "--json"]) == 1
+    review = json.loads(capsys.readouterr().out)["state_review"]
+    assert review["checked_count"] == 3
+    problem, = review["problems"]
+    assert problem["condition"] == "missing_permission"
+    assert problem["reason"] == "unverified_denial"
+
+
 def test_actor_evidence_requires_a_distinct_authenticated_case():
     suggestions = [{"condition": "missing_actor", "requirement": "actor_id", "expected": "deny"}]
     statuses = {"login": ["passed"], "owner": ["passed"], "actor": ["passed"]}

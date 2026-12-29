@@ -129,3 +129,9 @@ fasty-safety audit main:app --context GET /health --context GET /status
 ```
 
 Selecting two or more distinct routes produces one shared `application` verdict and a `route_contexts` array in selection order. Each entry contains `context`, `findings`, and `design_changes` when comparing a baseline. Repeated selections appear once. The structural audit and any requested NilTest runner each run once. A route present only in a reviewed baseline can still be selected. An unknown route exits with `2`.
+
+## Find missing state checks {#state-review}
+
+With [state checks enabled](authorization-testing.md#denial-state), read `state_review` in `--json` or `application.state_review` in `--summary` and `--context`. An absent field means the option is off. A failed check sets the overall exit code to 1 even if `behavior` is `passed`. The review covers the whole application. `checked_count` counts verified observations, not cases.
+
+Use each problem's `method`, `path`, `condition` and `case_name` (null for an unmatched suggestion). For `missing_comparison`, add the comparison. For `state_changed`, inspect the write and the snapshot. For `unverified_denial`, verify the case and its HTTP evidence. For `ambiguous_denial`, check for shared case names or multiple matching guards.

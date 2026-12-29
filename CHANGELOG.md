@@ -2,6 +2,8 @@
 
 ## 0.3.1 — 開発中 / Unreleased
 
+- `require_unchanged_on_denial` で拒否後の状態比較を必須化し、`state_review` で記録漏れと変化を区別。Require unchanged state after denial and distinguish missing comparisons from reported changes.
+
 - 所有権チェックに認証後の本人 ID 欠落を表す `missing_actor` を追加。Track missing authenticated actor IDs separately in ownership test suggestions and evidence.
 
 - `audit --summary` で指摘と設計差分の概要を JSON 出力。Add a compact JSON index of findings and design changes via `audit --summary`.

@@ -74,3 +74,21 @@ record_authorization_evidence(
 ```
 
 Keep checking these values against NilTest expectations. `audit --context ... --niltest ...` attaches the observation to a required case with exactly one result. The recorder accepts a fixed condition, HTTP status codes, and an optional boolean. It does not collect inputs, response bodies, headers, or database contents. Keep credentials out of case names and design descriptions. Read `case_statuses` for the case verdict.
+
+## Require unchanged state after denial {#denial-state}
+
+```python
+from fasty_safety import Config
+
+
+class CIConfig(Config):
+    require_unchanged_on_denial = True
+```
+
+Use this opt-in setting with the CLI or pytest config above. It requires a NilTest runner. Capture an immutable snapshot of protected data before each request and read it again after pending writes complete. Pass the comparison to `state_unchanged` as shown above. Choose the fields that must stay unchanged, excluding expected changes such as audit log entries.
+
+- Provide separate 401/403 evidence for required `anonymous` and `forbidden` cases and every standard guard suggestion. Use the specific condition for standard guards and `forbidden` for a custom denial.
+- Every recorded denial (401, 403 or 422) in a required case needs its own comparison. A 422 cannot establish guard denial. A concurrent observation including a successful write is excluded.
+- A custom case without evidence does not identify itself as a denial. Record it explicitly. The runner supplies the comparison and chooses the data. The audit does not inspect the database.
+
+Read [the JSON verdict](recipes.md#state-review) or [the trial app results](validation.md).
