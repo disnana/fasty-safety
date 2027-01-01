@@ -2,7 +2,7 @@
 
 [Contents](index.md) · [日本語](../examples.md)
 
-Run these commands from the repository root after [setting up the examples](usage.md#examples-and-development).
+Use the [end-to-end walkthrough](walkthrough.md) to try a declaration, real request tests, and the CI audit with the published release. Run the individual examples on this page from the repository root after [setting them up](usage.md#examples-and-development).
 
 ## Inspect a registered design
 
@@ -25,21 +25,6 @@ python -m mypy
 
 ## Exercise four callers on the admin report
 
-Set `$env:NILTEST_MODE = "test"` in PowerShell or `export NILTEST_MODE=test` in Bash.
-
-```sh
-fasty-safety audit docs.examples.niltest_authorization:app --config docs.examples.niltest_authorization:CIConfig --niltest docs.examples.niltest_authorization:run_authorization_cases --json
-```
-
-[niltest_authorization.py](../examples/niltest_authorization.py) uses test identities to call `GET /admin/report`. Expect a passing structural audit and four passing NilTest cases.
-
-| Caller | Admin | Read grant | HTTP |
-| --- | --- | --- | --- |
-| anonymous | — | — | 401 |
-| member | ✗ | ✓ | 403 |
-| admin_without_permission | ✓ | ✗ | 403 |
-| admin | ✓ | ✓ | 200 |
-
-Each authenticated denial satisfies just one condition. Omitting the runner with `CIConfig` gives exit code `1`. [Usage](guards.md) · [How it works](architecture.md) · [Authorization tests](authorization-testing.md)
+The [end-to-end walkthrough](walkthrough.md) calls the same report as four callers. It shows how recording guard evidence passes the CI audit and how the JSON identifies which conditions lack evidence.
 
 [Share paths and authentication](recipes.md) · [Check design changes](baseline.md)

@@ -2,7 +2,7 @@
 
 [Home](index.md) · [日本語](../overview.md)
 
-Start with the question you need to answer. For a first run, [install the package](usage.md) and run `fasty-safety inspect main:app` from the project directory.
+To inspect your app, install the package and run `fasty-safety inspect main:app` from the project directory. To try the full flow from a route declaration to a CI check, follow the walkthrough. [Installation](usage.md) · [Walkthrough](walkthrough.md)
 
 ## Understand an existing app
 

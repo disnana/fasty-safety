@@ -15,7 +15,8 @@ function navigation(en: boolean) {
     sidebar: [
       { text: label('はじめに', 'Start here'), items: [
         page('', 'ホーム', 'Home'), docs, start,
-        page('usage', 'インストールと基本操作', 'Installation and usage'), examples,
+        page('usage', 'インストールと基本操作', 'Installation and usage'),
+        page('walkthrough', '総合サンプル', 'End-to-end walkthrough'), examples,
       ] },
       { text: label('実装とテスト', 'Develop and test'), items: [
         page('guards', 'ロール・権限・所有権', 'Roles, permissions and ownership'),

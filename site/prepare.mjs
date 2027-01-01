@@ -14,7 +14,7 @@ function home(en) {
       tagline: text('共通の認証をクラスにまとめ、ルートごとの権限と実際の応答を確認できます。', 'Share authentication across routes and check access rules against real responses.'),
       actions: [
         { theme: 'brand', text: text('使い始める', 'Get started'), link: base + 'usage' },
-        { theme: 'alt', text: text('何ができる？', 'What can I do?'), link: base + 'overview' },
+        { theme: 'alt', text: text('総合サンプル', 'Walkthrough'), link: base + 'walkthrough' },
       ],
     },
     features: [
@@ -26,7 +26,7 @@ function home(en) {
       {
         title: text('許可と拒否を試す', 'Test access decisions'),
         details: text('4種類の利用者で同じ API を呼び、401・403・200 を照合します。', 'Call one endpoint as four users and check 401, 403 and 200 responses.'),
-        link: base + 'examples',
+        link: base + 'walkthrough',
       },
       {
         title: text('設計変更を見つける', 'Review design changes'),

@@ -2,7 +2,7 @@
 
 [ホーム](index.md) · [English](en/overview.md)
 
-今やりたい作業から、手順とサンプルを選べます。初めてなら、[インストール](usage.md) 後にアプリのあるディレクトリで `fasty-safety inspect main:app` を実行してください。
+試したいことから手順とサンプルを選べます。手元のアプリを調べるなら、インストール後にアプリのディレクトリで `fasty-safety inspect main:app` を実行します。認可を宣言してCIで確かめるところまで試すなら、総合サンプルを使います。 [インストール](usage.md) · [総合サンプル](walkthrough.md)
 
 ## 既存のアプリを調べる
 

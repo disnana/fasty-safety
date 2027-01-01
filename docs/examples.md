@@ -2,7 +2,7 @@
 
 [目次](index.md) · [English](en/examples.md)
 
-[サンプルと開発環境](usage.md#サンプルと開発環境) の手順で準備し、リポジトリ直下で実行します。
+公開版で認可の宣言から CI まで通して試す場合は、[総合サンプル](walkthrough.md) から始められます。このページの個別例は [サンプルと開発環境](usage.md#サンプルと開発環境) の手順で準備し、リポジトリ直下で実行します。
 
 ## 登録済みの設計を確認する
 
@@ -25,21 +25,6 @@ python -m mypy
 
 ## 管理レポートを4通りの利用者で試す
 
-PowerShell は `$env:NILTEST_MODE = "test"`、Bash は `export NILTEST_MODE=test` を先に実行します。
-
-```sh
-fasty-safety audit docs.examples.niltest_authorization:app --config docs.examples.niltest_authorization:CIConfig --niltest docs.examples.niltest_authorization:run_authorization_cases --json
-```
-
-[niltest_authorization.py](examples/niltest_authorization.py) はテスト専用の利用者を使って `GET /admin/report` を呼びます。期待値は構造監査合格、NilTest 4 件成功です。
-
-| 利用者 | 管理者 | 閲覧権限 | HTTP |
-| --- | --- | --- | --- |
-| anonymous | — | — | 401 |
-| member | ✗ | ✓ | 403 |
-| admin_without_permission | ✓ | ✗ | 403 |
-| admin | ✓ | ✓ | 200 |
-
-各拒否ケースでは片方の条件だけを満たします。ランナー指定を外すと `CIConfig` により終了コードは `1` です。[使い方](guards.md) · [仕組み](architecture.md) · [認可テスト](authorization-testing.md)
+[総合サンプル](walkthrough.md) で、同じ管理レポートを未認証・一般メンバー・閲覧権限のない管理者・閲覧できる管理者の4通りで呼びます。証拠を記録するとCIが通り、記録を省くとどの条件が未確認かをJSONで確認できます。
 
 [共通の認証と URL をまとめる](recipes.md) · [設計差分の確認](baseline.md)

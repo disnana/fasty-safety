@@ -4,6 +4,8 @@
 
 FastAPI アプリのルートと依存関係を調べ、Python で宣言した設計と照合するライブラリです。
 
+公開版で管理 API の認可を試す場合は、[総合サンプル](walkthrough.md) から始められます。
+
 ## インストール
 
 Python 3.11 以上の仮想環境で、通常は [PyPI の安定版](https://pypi.org/project/fasty-safety/) を使います。0.6.0 の依存条件は `fastapi>=0.121,<1`、`pydantic>=2.9,<3` です。

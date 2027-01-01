@@ -4,7 +4,7 @@
 
 **FastAPI のルートが、意図した認証・認可で動いているかを確かめる Python ライブラリです。** 既存のルートを一覧し、設計とのずれを見つけ、実際のリクエストで拒否・許可を確認できます。
 
-[開発レシピ](recipes.md) · [すぐに実行する](examples.md) · [設計差分を CI で確認する](baseline.md)
+[総合サンプル](walkthrough.md) · [開発レシピ](recipes.md) · [すぐに実行する](examples.md) · [設計差分を CI で確認する](baseline.md)
 
 [できること一覧](overview.md)
 
