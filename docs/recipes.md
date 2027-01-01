@@ -84,6 +84,10 @@ fasty-safety audit main:app --config policy:Review
 
 `context.dependency_sources` はルート設計の依存関数とガードを適用順に表示します。`declared_by` でクラス、`attribute` で宣言した属性、`inherited` で継承かどうかを確認できます。管理者レポートの例では認証とロールが親クラス由来で、閲覧権限はルート固有です。FastAPI に登録された依存関係は `context.routes[].dependencies` で確認できます。
 
+ソースを開くときは `context.locations` を確認します。`design` は宣言クラス、`registered[].handler` はハンドラー、`registered[].dependencies` は登録された依存関数とその下位依存の位置です。`registered[].order` は `context.routes[].order` と一致するので、同一メソッド・パスの登録が複数あっても対応を追えます。
+
+位置は実行したディレクトリを基準とする `file` と、1から数える `line` です。アプリのルートディレクトリから実行してください。外部ファイル、インストール済みの依存パッケージ、ソース位置を取得できないオブジェクトは `null` になります。位置は `--context` で選んだルートだけに出力されます。
+
 `routes` を読むと、指摘が0件でも調査対象を選べます。各行は登録済み HTTP ルートの `method`、`path`、宣言上の `auth`、`guards` を含みます。たとえば `auth == "required"` かつ `guards` が空でないルートを選ぶと、認可ガード付きのルートに絞れます。設計がない場合は `auth: null` です。
 
 ```sh

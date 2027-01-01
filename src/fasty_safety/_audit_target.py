@@ -7,16 +7,18 @@ from typing import Literal, NotRequired, TypedDict, cast
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
+from starlette.routing import BaseRoute
 
 from ._baseline import DesignChange, TestTask, _compare_specs
 from ._design_document import DependencySource, EndpointDeclaration, GuardScenario, dependency_sources, endpoint_document, guard_scenarios
 from ._evidence import AuthorizationEvidence, GuardIndex, capture_authorization_evidence, condition_id, guard_id
 from ._i18n import Language, LanguageSetting, translate
 from ._registry import registered_design
+from ._source_locations import SourceLocation, source_location
 from .audit import AuditData, AuditReport, FindingData, _audit_specs
 from .authorization import _owner_requirement, _permission_requirement, _role_requirement
 from .design import Auth, AuthorizationOutcome, Config, Design, EndpointSpecs, endpoint_specs
-from .inspection import RouteData, _inspect, effective_routes
+from .inspection import RouteData, _inspect, _name, dependency_nodes, effective_routes
 
 
 class NilTestAuditData(TypedDict):
@@ -79,10 +81,27 @@ class GuardEvidenceReview(TypedDict):
     reason: NotRequired[Literal["missing_design"]]
 
 
+class DependencyLocation(TypedDict):
+    callable: str
+    source: SourceLocation | None
+
+
+class RegisteredRouteLocations(TypedDict):
+    order: int
+    handler: SourceLocation | None
+    dependencies: list[DependencyLocation]
+
+
+class RouteLocations(TypedDict):
+    design: SourceLocation | None
+    registered: list[RegisteredRouteLocations]
+
+
 class RouteContext(TypedDict):
     method: str
     path: str
     declaration: EndpointDeclaration | None
+    locations: RouteLocations
     dependency_sources: list[DependencySource]
     routes: tuple[RouteData, ...]
     case_statuses: dict[str, list[str]] | None
@@ -622,6 +641,22 @@ def load_config(target: str | None) -> type[Config]:
     return config
 
 
+def _registered_locations(order: int, route: BaseRoute, root: Path) -> RegisteredRouteLocations:
+    dependencies: list[DependencyLocation] = []
+    if isinstance(route, APIRoute):
+        seen: set[int] = set()
+        for node in dependency_nodes(route.dependant):
+            call = node.call
+            if call is not None and id(call) not in seen:
+                seen.add(id(call))
+                dependencies.append({"callable": _name(call), "source": source_location(call, root)})
+    return {
+        "order": order,
+        "handler": source_location(getattr(route, "endpoint", None), root),
+        "dependencies": dependencies,
+    }
+
+
 def _route_contexts(
     app: FastAPI, specs: EndpointSpecs, route_keys: tuple[tuple[str, str], ...],
     changes: list[DesignChange] | None,
@@ -629,7 +664,11 @@ def _route_contexts(
     if not route_keys:
         return ()
     routes_by_key: dict[tuple[str, str], list[RouteData]] = {key: [] for key in route_keys}
-    for route in _inspect(app, set(routes_by_key)).to_dict()["routes"]:
+    matched: dict[int, BaseRoute] = {}
+    inspected = _inspect(app, set(routes_by_key), matched_routes=matched)
+    root = Path.cwd().resolve()
+    locations = {order: _registered_locations(order, route, root) for order, route in matched.items()}
+    for route in inspected.to_dict()["routes"]:
         path = route["path"]
         if path is not None:
             for method in route["methods"]:
@@ -646,6 +685,10 @@ def _route_contexts(
             "method": method, "path": path, "routes": tuple(routes),
             "case_statuses": None, "case_review": None, "case_evidence": None,
             "declaration": declaration,
+            "locations": {
+                "design": source_location(spec.declaration, root) if spec is not None else None,
+                "registered": [locations[route["order"]] for route in routes],
+            },
             "dependency_sources": dependency_sources(spec) if spec is not None else [],
             "guard_review": _review_guards(method, path, declaration, {}, {}) if declaration is not None else [],
             "suggestion_review": _review_suggestions(declaration.get("suggested_cases", []), {}, {})

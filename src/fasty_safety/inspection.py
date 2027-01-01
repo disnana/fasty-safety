@@ -443,6 +443,7 @@ def inspect(app: FastAPI, *, route_key: tuple[str, str] | None = None) -> AppInf
 def _inspect(
     app: FastAPI, route_keys: set[tuple[str, str]] | None = None, *,
     dependency_index: _DependencyIndex | None = None,
+    matched_routes: dict[int, BaseRoute] | None = None,
 ) -> AppInfo:
     if not isinstance(app, FastAPI):
         raise TypeError("Expected a FastAPI application")
@@ -452,6 +453,8 @@ def _inspect(
         methods = getattr(route, "methods", None) or ()
         if route_keys is not None and (path is None or not any((method, path) in route_keys for method in methods)):
             continue
+        if matched_routes is not None:
+            matched_routes[order] = route
         api_route = route if isinstance(route, APIRoute) else None
         builtin = is_builtin_route(route)
         handler = getattr(route, "endpoint", None)

@@ -84,6 +84,10 @@ When a route has several reasons, the queue uses the first applicable one in thi
 
 `context.dependency_sources` lists the endpoint design’s dependencies and guards in registration order. Each row gives the declaring class, attribute, and whether the declaration was inherited. In the report example, the endpoint inherits authentication and the role check and declares its own permission check. Use `context.routes[].dependencies` to see FastAPI’s registered dependency tree.
 
+Use `context.locations` to open a definition. `design` identifies the endpoint class, `registered[].handler` identifies the handler, and `registered[].dependencies` locates the registered dependencies, including nested dependencies. Match `registered[].order` with `context.routes[].order` when several routes share the same method and path.
+
+Run the command from your application root. Each location has a `file` relative to that working directory and a one-based `line`. Files outside the working directory, installed dependency packages, and objects with unavailable source coordinates have a `null` location. Locations are available for the routes selected by `--context`.
+
 Use `routes` to select targets even when there are no findings. Each registered HTTP route includes its `method`, `path`, declared `auth`, and `guards`. Filter for `auth == "required"` and a nonempty `guards` list to find routes with declared authorization checks. A route without a declaration has `auth: null`.
 
 ```sh

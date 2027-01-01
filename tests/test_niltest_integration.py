@@ -160,6 +160,17 @@ def test_route_context_scopes_details_and_preserves_overall_verdict(monkeypatch,
     assert result["application"]["behavior"] == "passed"
     context = result["context"]
     assert context["routes"][0]["handler"].endswith(".report")
+    locations = context["locations"]
+    assert locations["design"]["file"] == "docs/examples/niltest_authorization.py"
+    registered, = locations["registered"]
+    assert registered["order"] == context["routes"][0]["order"]
+    assert registered["handler"]["file"] == locations["design"]["file"]
+    assert registered["handler"]["line"] > locations["design"]["line"] > 0
+    auth_location, = [
+        dep["source"] for dep in registered["dependencies"] if dep["callable"].endswith(".authenticate")
+    ]
+    assert auth_location["file"] == locations["design"]["file"]
+    assert 0 < auth_location["line"] < locations["design"]["line"]
     assert context["declaration"]["checks"][0]["required_role"] == "admin"
     authentication, role, permission = context["dependency_sources"]
     assert authentication["attribute"] == "dependencies"
@@ -295,6 +306,7 @@ def test_batch_context_runs_niltest_once_and_keeps_removed_routes(monkeypatch, c
     removed, active = report["route_contexts"]
     assert removed["context"]["path"] == "/old"
     assert removed["context"]["routes"] == []
+    assert removed["context"]["locations"] == {"design": None, "registered": []}
     assert removed["context"]["case_review"] is None
     assert removed["design_changes"][0]["kind"] == "removed"
     assert active["context"]["path"] == "/admin/report"
