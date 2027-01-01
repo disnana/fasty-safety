@@ -157,3 +157,19 @@ return tuple(sorted(response.status_code for response in responses))
 Responses and evidence follow submission order regardless of completion order. Each record in `case_evidence[case_name]` holds the status and guard decisions for one request. `batch.id` identifies the batch within the case, and `batch.request_number` numbers requests within that batch starting at 1. If a callback raises, the batch contributes no evidence.
 
 For example, expect one 200 and one 401 when issuing two refresh requests with the same old credential. The separate records identify which request received the 401. An empty `guard_decisions` list means no standard guard denial was observed. A successful concurrent request can change the same state, so the state review excludes denials from concurrent batches. Compare state in a separate isolated request.
+
+### Tell two 401 responses apart by stage
+
+To trace application-specific authentication or conditional writes, call `record_authorization_event(request, event)` in the branch that actually ran. `AuthorizationEvent` offers fixed values for authentication success or rejection and conditional write success or conflict. For example, record that a conditional update matched zero rows in the corresponding branch.
+
+```python
+from fasty_safety import AuthorizationEvent, record_authorization_event
+
+if updated_rows == 0:
+    record_authorization_event(request, AuthorizationEvent.CONDITIONAL_UPDATE_CONFLICT)
+    raise invalid_refresh_credentials()
+```
+
+Requests observed with `record_authorization_request()` or `record_authorization_requests()` include recorded `authorization_events` in their corresponding `case_evidence` row. Events appear in the order they occurred and contain the HTTP method, route template, and fixed event name. The API leaves ordinary HTTP responses as they are. Use the event recorded by the application to identify the stage of a 401.
+
+The local `/refresh` test holds two requests with the same old credential at the ownership check after authentication. NilTest checks that both authenticated and the writes returned one 200 and one 401. In the resulting JSON, the 200 carries `authentication_passed` followed by `conditional_update_applied`. The concurrent 401 carries `authentication_passed` followed by `conditional_update_conflict`. A later retry using the old credential records `authentication_rejected`.

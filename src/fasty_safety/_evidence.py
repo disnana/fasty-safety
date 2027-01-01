@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, field
+from enum import StrEnum
 from threading import Lock
 from typing import Literal, NotRequired, Protocol, TypedDict, TypeVar, get_args
 
@@ -27,11 +28,27 @@ class RequestBatch(TypedDict):
     concurrent: bool
 
 
+class AuthorizationEvent(StrEnum):
+    """Fixed application events that can be added to request evidence."""
+
+    AUTHENTICATION_PASSED = "authentication_passed"
+    AUTHENTICATION_REJECTED = "authentication_rejected"
+    CONDITIONAL_UPDATE_APPLIED = "conditional_update_applied"
+    CONDITIONAL_UPDATE_CONFLICT = "conditional_update_conflict"
+
+
+class RequestAuthorizationEvent(TypedDict):
+    method: str
+    path: str
+    event: AuthorizationEvent
+
+
 class AuthorizationEvidence(TypedDict):
     condition: EvidenceCondition
     http_statuses: tuple[int, ...]
     state_unchanged: NotRequired[bool]
     batch: NotRequired[RequestBatch]
+    authorization_events: NotRequired[list[RequestAuthorizationEvent]]
     guard_decisions: NotRequired[list['GuardDecision']]
 
 
@@ -50,6 +67,7 @@ GuardIndex = dict[tuple[str, str, int], str]
 @dataclass
 class GuardTrace:
     _decisions: list[GuardDecision] = field(default_factory=list)
+    _events: list[RequestAuthorizationEvent] = field(default_factory=list)
     _scope: Scope | None = None
     _ambiguous: bool = False
     _active: bool = True
@@ -70,7 +88,7 @@ def condition_id(guard: str, condition: str) -> str:
 
 @contextmanager
 def observe_authorization_request() -> Iterator[GuardTrace]:
-    """Capture standard guard denials for one in-process HTTP request."""
+    """Capture application events and guard denials for one in-process request."""
     trace = GuardTrace()
     token = _trace.set(trace)
     try:
@@ -81,25 +99,46 @@ def observe_authorization_request() -> Iterator[GuardTrace]:
         _trace.reset(token)
 
 
+def _request_trace(request: Request | None) -> tuple[GuardTrace, str] | None:
+    trace = _trace.get()
+    if request is None or trace is None or not trace._active:
+        return None
+    index = _guard_index.get()
+    if index is None or request.scope.get("app") is not index[0]:
+        return None
+    path = getattr(request.scope.get("route"), "path", None)
+    if not isinstance(path, str):
+        return None
+    if trace._scope is not None and trace._scope is not request.scope:
+        trace._ambiguous = True
+        return None
+    trace._scope = request.scope
+    return trace, path
+
+
+def record_authorization_event(request: Request, event: AuthorizationEvent) -> None:
+    """Observe an application's actual checkpoint during a captured test request."""
+    if not isinstance(event, AuthorizationEvent):
+        raise TypeError("event must be an AuthorizationEvent")
+    target = _request_trace(request)
+    if target is not None:
+        trace, path = target
+        trace._events.append({"method": request.method, "path": path, "event": event})
+
+
 def _record_guard_denial(
     request: Request | None, guard: object, condition: EvidenceCondition, status_code: int,
 ) -> None:
-    trace = _trace.get()
-    if request is None or trace is None or not trace._active:
-        return
     index = _guard_index.get()
-    if index is None or request.scope.get("app") is not index[0]:
+    if index is None or request is None:
         return
-    path = getattr(request.scope.get("route"), "path", None)
-    if not isinstance(path, str):
+    target = _request_trace(request)
+    if target is None:
         return
+    trace, path = target
     identifier = index[1].get((request.method, path, id(guard)))
     if identifier is None:
         return
-    if trace._scope is not None and trace._scope is not request.scope:
-        trace._ambiguous = True
-        return
-    trace._scope = request.scope
     trace._decisions.append({
         "method": request.method, "path": path, "guard_id": identifier,
         "condition_id": condition_id(identifier, condition), "condition": condition, "status_code": status_code,
@@ -166,6 +205,8 @@ def _observation(
         observation["state_unchanged"] = state_unchanged
     if guard_trace is not None:
         observation["guard_decisions"] = [] if guard_trace._ambiguous else guard_trace._decisions.copy()
+        if guard_trace._events and not guard_trace._ambiguous:
+            observation["authorization_events"] = guard_trace._events.copy()
     return observation
 
 

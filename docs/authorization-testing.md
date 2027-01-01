@@ -161,3 +161,19 @@ return tuple(sorted(response.status_code for response in responses))
 戻り値と証拠は実行完了順に関係なく、渡した順に並びます。ルート詳細の `case_evidence[case_name]` には各リクエストのステータスとガード拒否が1件ずつ記録されます。`batch.id` はケース内のバッチ番号、`batch.request_number` はバッチ内の1始まりの番号です。コールバックが例外を送出した場合、そのバッチの証拠は記録されません。
 
 たとえば同じ旧資格情報による更新が200と401になったとき、ケースの期待値で成功が1件だけであることを検証でき、JSONでは401の応答を番号で特定できます。`guard_decisions` が空なら、標準ガードによる拒否は観測されていません。並行する成功リクエストが状態を書き換えうるため、並行バッチの401は拒否後の状態維持の証拠には含めません。状態維持は別の単独リクエストで比較します。
+
+### 同じ401を処理段階で区別する
+
+アプリ固有の認証や条件付き更新には、実際の分岐で `record_authorization_event(request, event)` を呼べます。`AuthorizationEvent` は認証成功・認証拒否・条件付き更新成功・更新競合の固定値を提供します。たとえば条件付き更新で対象行が0件だった分岐に、次の記録を追加します。
+
+```python
+from fasty_safety import AuthorizationEvent, record_authorization_event
+
+if updated_rows == 0:
+    record_authorization_event(request, AuthorizationEvent.CONDITIONAL_UPDATE_CONFLICT)
+    raise invalid_refresh_credentials()
+```
+
+`record_authorization_request()` や `record_authorization_requests()` で観測したリクエストでは、`case_evidence` の各項目に `authorization_events` が入ります。イベントは発生順に並び、HTTP メソッド、パステンプレート、固定のイベント名だけを持ちます。通常のリクエストでの応答は変わりません。条件付き更新の失敗理由は、実装がその分岐で記録したイベントから判断します。401というステータスだけからは推定しません。
+
+local の `/refresh` では、同じ旧資格情報を使う2件を認証後の所有者チェック前で待ち合わせます。NilTest は2件が認証を通り、更新は200と401が1件ずつになることを確認します。JSONでは200に `authentication_passed` と `conditional_update_applied`、並行実行の401に `authentication_passed` と `conditional_update_conflict` が並びます。更新後に旧資格情報で再試行した401は `authentication_rejected` です。

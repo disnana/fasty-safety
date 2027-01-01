@@ -3,12 +3,12 @@ import json
 from threading import Event
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from docs.examples.niltest_authorization import AdminReport, app as report_app
-from fasty_safety import POST, Auth, Endpoint, register, require_role
+from fasty_safety import POST, Auth, AuthorizationEvent, Endpoint, record_authorization_event, register, require_role
 from fasty_safety._audit_target import _guard_index
 from fasty_safety._evidence import capture_authorization_evidence
 from fasty_safety.design import endpoint_specs
@@ -127,3 +127,39 @@ def test_concurrent_evidence_keeps_request_order_and_separates_batches():
     assert not any("state_unchanged" in row for row in rows)
     late.run(record_authorization_evidence, "late", condition="concurrent", http_statuses=(403,))
     assert "late" not in evidence
+
+
+def test_same_http_status_can_have_distinct_application_events():
+    app = FastAPI()
+
+    @app.post("/items/{item_id}")
+    def update(request: Request, item_id: str, authenticated: bool) -> None:
+        if not authenticated:
+            record_authorization_event(request, AuthorizationEvent.AUTHENTICATION_REJECTED)
+            raise HTTPException(401)
+        record_authorization_event(request, AuthorizationEvent.AUTHENTICATION_PASSED)
+        record_authorization_event(request, AuthorizationEvent.CONDITIONAL_UPDATE_CONFLICT)
+        raise HTTPException(401)
+
+    with TestClient(app, follow_redirects=False) as client, capture_authorization_evidence(app, {}) as evidence:
+        responses = record_authorization_requests(
+            "distinct denials",
+            (
+                lambda: client.post("/items/private-id", params={"authenticated": "false"}),
+                lambda: client.post("/items/private-id", params={"authenticated": "true"}),
+            ),
+            condition="concurrent", concurrent=True,
+        )
+    assert [response.status_code for response in responses] == [401, 401]
+    first, second = evidence["distinct denials"]
+    assert [event["event"] for event in first["authorization_events"]] == ["authentication_rejected"]
+    assert [event["event"] for event in second["authorization_events"]] == [
+        "authentication_passed", "conditional_update_conflict",
+    ]
+    for observation in (first, second):
+        assert observation["guard_decisions"] == []
+        assert all(
+            event["method"] == "POST" and event["path"] == "/items/{item_id}"
+            for event in observation["authorization_events"]
+        )
+    assert "private-id" not in json.dumps(evidence)

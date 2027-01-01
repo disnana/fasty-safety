@@ -254,7 +254,7 @@ async def update_post(post: Authorized[Post], body: PostUpdate) -> PostPublic:
 - [ ] `local/試験的なコード` の `/users`、`/login`、`/users/me`、`/logout`、`/admin/report`、`/refresh` で検証する。試験用 DB は隔離し、ローカル固有のデータはコミットしない。
 - [ ] 管理者ルートで未認証、ロール不足、権限不足、許可を独立に確認する。テスト用構成で必要な条件を欠いた場合に CI が失敗することも確認する。
 - [ ] `/refresh` で本人、別アカウント、別セッション、入力不足の 422、入力検証後の所有者欠損の 401、拒否後の状態維持をリリース前に再確認する。
-- [x] 同じ旧資格情報での `/refresh` の同時更新を3回確認。毎回200と401が1件ずつで、監査 JSON から個別のリクエスト番号で確認できた。
+- [x] 同じ旧資格情報での `/refresh` は、2件とも認証通過まで待ち合わせて更新する。200と競合による401は1件ずつ。認証拒否の401とは `authorization_events` で区別する。
 - [ ] 0.5.0 の local 実績は 8 ルート、NilTest 19 件、状態比較 15 件。件数に加え条件別の証拠を比較し、baseline は差分をレビューしてから更新する。
 - [ ] 日英の機能一覧、使い方、実行例、仕組み、保証範囲、移行手順を分けて相互リンクする。Markdown と GitHub Pages の両方で確認する。
 - [ ] FastAPI と依存の対応範囲を維持し、最小構成・対応バージョン、Windows・Linux、pytest、型検査、wheel、CLI、既存 JSON の互換性を CI で確認する。
