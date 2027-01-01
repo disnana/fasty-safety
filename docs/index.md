@@ -26,3 +26,21 @@
 - [使い方](usage.md) — インストール、CLI、Python API、起動時監査
 - [認可テスト](authorization-testing.md) — NilTest と pytest で必須ケースを実行する
 - [試験アプリでの検証](validation.md) — ログアウト、別アカウント、トークン更新と同時実行の例
+
+## よくある質問
+
+### fasty-safety は何をするライブラリですか？
+
+Python で FastAPI のアクセス設計を宣言し、実際に登録されたルートと照合します。ロール、権限、所有者を確認する認可ガードと、許可・拒否のリクエストをテストする仕組みも提供します。
+
+### fasty-safety は認証プロバイダーを提供しますか？
+
+いいえ。認証方式や利用者情報の取得はアプリで用意します。fasty-safety は、そのアプリが宣言したルートとアクセス条件の監査、認可チェック、テストを支援します。
+
+### CI で認可ルールを検証できますか？
+
+できます。NilTest と pytest の連携で必須の許可・拒否ケースを実行し、設計 JSON の比較でルートや権限の変更を CI から確認できます。 [認可テスト](authorization-testing.md) · [設計差分](baseline.md)
+
+### どのように始めますか？
+
+Python 3.11 以降で `python -m pip install fasty-safety` を実行し、アプリのディレクトリから `fasty-safety inspect main:app` を実行します。 [利用ガイド](usage.md)
