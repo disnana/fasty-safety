@@ -11,8 +11,7 @@ from fasty_safety.niltest import (
     AuthorizationOutcome,
     assert_authorization_coverage,
     authorization_case_name,
-    observe_authorization_request,
-    record_authorization_evidence,
+    record_authorization_request,
 )
 
 REPORT_REQUIRES_PERMISSION = "Administrator without report:read is denied"
@@ -98,19 +97,17 @@ def _run_cases(application: FastAPI, *, observe_guards: bool) -> RunResult:
         )
         def report_status(actor: str) -> int:
             headers = {} if actor == "anonymous" else {"Authorization": f"Bearer test-{actor}"}
-            with observe_authorization_request() as trace:
-                response = client.get("/admin/report", headers=headers)
             if observe_guards and actor == "member":
-                record_authorization_evidence(
+                return record_authorization_request(
                     authorization_case_name(AdminReport, AuthorizationOutcome.FORBIDDEN),
-                    condition="different_role", http_statuses=(response.status_code,), guard_trace=trace,
-                )
+                    lambda: client.get("/admin/report", headers=headers), condition="different_role",
+                ).status_code
             if observe_guards and actor == "admin_without_permission":
-                record_authorization_evidence(
+                return record_authorization_request(
                     REPORT_REQUIRES_PERMISSION,
-                    condition="missing_permission", http_statuses=(response.status_code,), guard_trace=trace,
-                )
-            return response.status_code
+                    lambda: client.get("/admin/report", headers=headers), condition="missing_permission",
+                ).status_code
+            return client.get("/admin/report", headers=headers).status_code
 
         return run_tests(report_status)
 

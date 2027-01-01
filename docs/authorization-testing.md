@@ -105,19 +105,21 @@ fasty-safety audit docs.examples.denial_state:app --config docs.examples.denial_
 
 ### ガードの拒否を条件ごとに確認する
 
-NilTest のケースで、対象の HTTP リクエスト1件を `observe_authorization_request()` で囲みます。状態維持も確認する場合は、リクエスト前後の比較結果を同じ観測に付けます。
+NilTest のケースで `record_authorization_request()` に、TestClient で1件だけ送る関数と検証したい条件を渡します。応答のステータスと、リクエストの処理中に標準ガードが出した拒否を記録します。返り値は元のレスポンスなので、NilTest の期待値との照合にも使えます。
 
 ```python
-from fasty_safety.niltest import observe_authorization_request, record_authorization_evidence
+from fasty_safety.niltest import record_authorization_request
 
-with observe_authorization_request() as trace:
-    response = client.get("/admin/report", headers=member_headers)
-
-record_authorization_evidence(
-    case_name, condition="different_role",
-    http_statuses=(response.status_code,), guard_trace=trace,
+response = record_authorization_request(
+    case_name,
+    lambda: client.get("/admin/report", headers=member_headers),
+    condition="different_role",
+    snapshot=read_grants,
 )
+return response.status_code
 ```
+
+`snapshot` を指定すると、送信前後に読み取った不変の値を比較し、結果の真偽値だけを保存します。状態比較が不要なら省略できます。通常は `TestClient(..., follow_redirects=False)` を使います。リダイレクトで得た応答や、観測したリクエストとメソッド・パスが一致しない応答はガードの証拠になりません。複数のリクエストをまとめて観測する既存のテストでは、引き続き `record_authorization_evidence()` を使えます。
 
 `audit --niltest module:runner --context GET /admin/report` の JSON で `context.guard_review` を読みます。ルート内の `condition_id` は `check-1/different_role` のような識別子です。同じルートの `dependency_sources[].guard_id` がガードの宣言元を示し、`case_evidence` のケースごとの `guard_decisions` が実行時の拒否を示します。ガードの並びが変わると番号も変わるため、実行間ではメソッド、パステンプレート、現在の宣言と合わせて比較してください。
 

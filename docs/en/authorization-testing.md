@@ -101,19 +101,21 @@ fasty-safety audit docs.examples.denial_state:app --config docs.examples.denial_
 
 ### Verify denials by guard condition
 
-Wrap a single in-process HTTP request in `observe_authorization_request()` and pass the resulting `guard_trace` to `record_authorization_evidence()`. If the test compares state before and after the request, record that result in the same observation.
+Pass a function that sends one TestClient request to `record_authorization_request()` along with the condition the NilTest case is exercising. The helper captures the response status and any standard guard denial. It returns the original response so the case can assert its expected behavior.
 
 ```python
-from fasty_safety.niltest import observe_authorization_request, record_authorization_evidence
+from fasty_safety.niltest import record_authorization_request
 
-with observe_authorization_request() as trace:
-    response = client.get("/admin/report", headers=member_headers)
-
-record_authorization_evidence(
-    case_name, condition="different_role",
-    http_statuses=(response.status_code,), guard_trace=trace,
+response = record_authorization_request(
+    case_name,
+    lambda: client.get("/admin/report", headers=member_headers),
+    condition="different_role",
+    snapshot=read_grants,
 )
+return response.status_code
 ```
+
+An optional `snapshot` function reads an immutable value before and after the request. The evidence stores the boolean comparison result. Use `TestClient(..., follow_redirects=False)` for these cases. A redirected response or a response whose method or path differs from the observed request cannot supply guard evidence. Existing tests that aggregate several requests can still use `record_authorization_evidence()`.
 
 Read `context.guard_review` in the JSON from `audit --niltest module:runner --context GET /admin/report`. The route-scoped `condition_id` combines the guard position and scenario, for example `check-1/different_role`. Join `dependency_sources[].guard_id` to find the declaration and entries in `case_evidence` to see observed guard decisions. Compare IDs with the method, route template, and current declaration because changing the order of the checks can change their IDs.
 

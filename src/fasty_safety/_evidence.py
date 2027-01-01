@@ -1,12 +1,13 @@
 """Collect a fixed set of observations from an authorization test runner."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Literal, NotRequired, TypedDict, get_args
+from typing import Literal, NotRequired, Protocol, TypedDict, TypeVar, get_args
 
 from starlette.requests import Request
+from starlette.types import Scope
 
 
 EvidenceCondition = Literal[
@@ -39,7 +40,7 @@ GuardIndex = dict[tuple[str, str, int], str]
 @dataclass
 class GuardTrace:
     _decisions: list[GuardDecision] = field(default_factory=list)
-    _scope: object = None
+    _scope: Scope | None = None
     _ambiguous: bool = False
     _active: bool = True
     _consumed: bool = False
@@ -128,6 +129,58 @@ def record_authorization_evidence(
         if guard_trace is not None:
             observation["guard_decisions"] = [] if guard_trace._ambiguous else guard_trace._decisions.copy()
         evidence.setdefault(case_name, []).append(observation)
+
+
+class _ResponseURL(Protocol):
+    @property
+    def path(self) -> str: ...
+
+
+class _ResponseRequest(Protocol):
+    @property
+    def method(self) -> str: ...
+
+    @property
+    def url(self) -> _ResponseURL: ...
+
+
+class _Response(Protocol):
+    @property
+    def request(self) -> _ResponseRequest: ...
+
+    @property
+    def status_code(self) -> int: ...
+
+    @property
+    def history(self) -> Sequence[object]: ...
+
+
+ResponseT = TypeVar("ResponseT", bound=_Response)
+
+
+def record_authorization_request(
+    case_name: str, send: Callable[[], ResponseT], *, condition: EvidenceCondition,
+    snapshot: Callable[[], object] | None = None,
+) -> ResponseT:
+    """Send one in-process request and record the actual response and guard decisions.
+
+    Pass a snapshot function returning an immutable value to record state equality.
+    The response is returned unchanged so the test can assert its behavior.
+    """
+    before = snapshot() if snapshot is not None else None
+    with observe_authorization_request() as trace:
+        response = send()
+        scope = trace._scope
+        if scope is not None and (
+            response.history or (response.request.method, response.request.url.path) !=
+            (scope["method"], scope["path"])
+        ):
+            trace._ambiguous = True
+    record_authorization_evidence(
+        case_name, condition=condition, http_statuses=(response.status_code,),
+        state_unchanged=before == snapshot() if snapshot is not None else None, guard_trace=trace,
+    )
+    return response
 
 
 @contextmanager
