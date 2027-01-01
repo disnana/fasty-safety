@@ -78,6 +78,10 @@ fasty-safety audit main:app --config policy:Review
 
 `--summary` でアプリ全体の判定、指摘 ID と場所、設計差分があれば変更箇所を取得します。詳しい確認が必要なルートを選び、`--context` でそのルートの情報を取得します。
 
+`review_queue` は調査するルートを1ルート1件で並べます。先頭の `method` と `path` を `--context` に渡し、`reason` と `next_action` で何を見るか決めます。たとえば `missing_matching_guard_denial` と `verify_guard_denial` が並んでいれば、詳細の `guard_review` と `case_evidence` を確認します。
+
+ルートに複数の理由がある場合は、指摘、ガード証拠、拒否後の状態、認可宣言の差分、変更ルートの未確認テスト、その他の設計差分の順に先頭の理由を採用します。最初の4種類は `high`、残りは `medium` です。同じ優先度では HTTP メソッド、パステンプレートの順に並びます。アプリ全体の問題は `application` と `findings` を読みます。
+
 `context.dependency_sources` はルート設計の依存関数とガードを適用順に表示します。`declared_by` でクラス、`attribute` で宣言した属性、`inherited` で継承かどうかを確認できます。管理者レポートの例では認証とロールが親クラス由来で、閲覧権限はルート固有です。FastAPI に登録された依存関係は `context.routes[].dependencies` で確認できます。
 
 `routes` を読むと、指摘が0件でも調査対象を選べます。各行は登録済み HTTP ルートの `method`、`path`、宣言上の `auth`、`guards` を含みます。たとえば `auth == "required"` かつ `guards` が空でないルートを選ぶと、認可ガード付きのルートに絞れます。設計がない場合は `auth: null` です。

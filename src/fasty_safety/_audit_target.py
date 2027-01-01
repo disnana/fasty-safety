@@ -345,6 +345,14 @@ def _display_delta(value: object) -> str:
     return str(value)
 
 
+class ReviewQueueItem(TypedDict):
+    method: str
+    path: str
+    priority: Literal["high", "medium"]
+    reason: str
+    next_action: str
+
+
 class TargetAuditData(AuditData):
     reasons: NotRequired[list[str]]
     state_review: NotRequired[StateReview]
@@ -380,12 +388,52 @@ class TargetAudit:
             "change_count": len(self.design_changes) if self.design_changes is not None else None,
         }
 
+    def _review_queue(self) -> list[ReviewQueueItem]:
+        # Keep one entry per route. The first applicable reason directs the next step.
+        items: dict[tuple[str, str], ReviewQueueItem] = {}
+        changes = self.design_changes or []
+
+        def add(
+            method: str, path: str, priority: Literal["high", "medium"], reason: str, next_action: str,
+        ) -> None:
+            items.setdefault((method, path), {
+                "method": method, "path": path, "priority": priority,
+                "reason": reason, "next_action": next_action,
+            })
+
+        if self.structure.findings:
+            route_keys = {
+                f"{item['method']} {item['path']}": (item["method"], item["path"])
+                for item in (*self.routes, *changes)
+            }
+            for finding in self.structure.findings:
+                key = route_keys.get(finding.location)
+                if key is not None:
+                    add(*key, "high", "route_finding", "review_findings")
+        if self.guard_evidence_review is not None:
+            for guard in self.guard_evidence_review["problems"]:
+                action = "run_niltest" if guard["reason"] == "niltest_not_run" else "verify_guard_denial"
+                add(guard["method"], guard["path"], "high", guard["reason"], action)
+        if self.state_review is not None:
+            for state in self.state_review["problems"]:
+                add(state["method"], state["path"], "high", "denial_state_problem", "review_denial_state")
+        for change in changes:
+            method, path = change["method"], change["path"]
+            if change.get("access_changes"):
+                add(method, path, "high", "access_changed", "review_access_change")
+            elif change.get("next_tests"):
+                add(method, path, "medium", "pending_route_tests", "review_next_tests")
+            else:
+                add(method, path, "medium", "design_changed", "review_design_change")
+        return sorted(items.values(), key=lambda item: (item["priority"], item["method"], item["path"]))
+
     def summary_data(self) -> dict[str, object]:
         """Index audit findings and design changes without their detailed payloads."""
         data: dict[str, object] = {
             "schema_version": 1,
             "application": self._application_data(),
             "routes": self.routes,
+            "review_queue": self._review_queue(),
             "findings": [
                 {"rule": finding.rule, "location": finding.location, "certainty": finding.certainty}
                 for finding in self.structure.findings

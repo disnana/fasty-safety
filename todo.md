@@ -122,7 +122,7 @@ class CI(Production):
 
 - [ ] `--summary` で優先順位と理由を示し、`--context` で対象の宣言元、ハンドラー、認証、ガード、関連テストを追えるようにする。`model_delta`、`next_tests` と重複する情報は参照する。
 - [ ] プロジェクト相対パスと行番号を詳細表示に追加する。取得不能、外部パッケージ、動的生成に対応する。絶対パス、ソース本文、秘密情報は既定で含めない。
-- [ ] `review_queue` の優先度を再現可能な規則で決める。理由、次の操作、同順位の並び順を文書化する。
+- [x] `review_queue` の優先度を再現可能な規則で決める。理由、次の操作、同順位の並び順を日英のレシピに記載。
 - [ ] JSON の型、必須・任意フィールド、バージョン、後方互換性を定義する。旧 baseline、JSON のサイズ、決定的な出力をテストする。
 
 ```json
@@ -135,10 +135,11 @@ class CI(Production):
   },
   "review_queue": [
     {
-      "route": "POST /refresh",
+      "method": "POST",
+      "path": "/refresh",
       "priority": "high",
-      "reason": "missing_state_evidence",
-      "next_action": "verify_denial_state"
+      "reason": "missing_matching_guard_denial",
+      "next_action": "verify_guard_denial"
     }
   ]
 }

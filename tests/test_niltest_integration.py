@@ -259,6 +259,11 @@ def test_required_guard_evidence_controls_audit_exit(monkeypatch, capsys, runner
         ] if reason else []
         assert report["problems"] == expected
         assert ("guard_evidence_failed" in verdict.get("reasons", [])) is bool(reason)
+        if mode == "--summary":
+            assert data["review_queue"] == ([{
+                "method": "GET", "path": "/admin/report", "priority": "high", "reason": reason,
+                "next_action": "run_niltest" if runner is None else "verify_guard_denial",
+            }] if reason else [])
 
 
 def test_batch_context_runs_niltest_once_and_keeps_removed_routes(monkeypatch, capsys, tmp_path):
@@ -601,6 +606,7 @@ def test_audit_summary_keeps_app_verdict_and_indexes_details(monkeypatch, capsys
     assert clean["schema_version"] == 1
     assert clean["application"]["behavior"] == "not_run"
     assert clean["findings"] == []
+    assert clean["review_queue"] == []
     assert clean["routes"] == [
         {"method": "GET", "path": "/admin/report", "auth": "required", "guards": ["permission", "role"]},
     ]
@@ -628,6 +634,10 @@ def test_audit_summary_keeps_app_verdict_and_indexes_details(monkeypatch, capsys
     assert summary["design_changes"] == [
         {"method": "GET", "path": "/admin/report", "kind": "changed", "fields": ["purpose"]},
     ]
+    assert summary["review_queue"] == [{
+        "method": "GET", "path": "/admin/report", "priority": "medium",
+        "reason": "design_changed", "next_action": "review_design_change",
+    }]
     assert len(summary_output) < len(full_output)
 
     with pytest.raises(SystemExit) as error:
