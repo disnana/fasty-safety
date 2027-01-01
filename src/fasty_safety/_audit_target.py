@@ -10,6 +10,7 @@ from fastapi.routing import APIRoute
 from starlette.routing import BaseRoute
 
 from ._baseline import DesignChange, TestTask, _compare_specs
+from ._concurrent_evidence import ConcurrentUpdateReview, review_concurrent_updates
 from ._design_document import DependencySource, EndpointDeclaration, GuardScenario, dependency_sources, endpoint_document, guard_scenarios
 from ._evidence import AuthorizationEvidence, GuardIndex, capture_authorization_evidence, condition_id, guard_id
 from ._i18n import Language, LanguageSetting, translate
@@ -378,6 +379,7 @@ class TargetAuditData(AuditData):
     reasons: NotRequired[list[str]]
     state_review: NotRequired[StateReview]
     guard_evidence_review: NotRequired[GuardEvidenceReview]
+    concurrent_update_review: NotRequired[ConcurrentUpdateReview]
     design_changes: NotRequired[list[DesignChange]]
     structure_passed: bool
     behavior: Literal["not_run", "passed", "failed"]
@@ -395,6 +397,7 @@ class TargetAudit:
     routes: tuple[SummaryRoute, ...] = ()
     state_review: StateReview | None = None
     guard_evidence_review: GuardEvidenceReview | None = None
+    concurrent_update_review: ConcurrentUpdateReview | None = None
 
     def _application_data(self) -> dict[str, object]:
         return {
@@ -405,6 +408,8 @@ class TargetAudit:
             "behavior_required": self.behavior_required,
             **({"state_review": self.state_review} if self.state_review is not None else {}),
             **({"guard_evidence_review": self.guard_evidence_review} if self.guard_evidence_review is not None else {}),
+            **({"concurrent_update_review": self.concurrent_update_review}
+               if self.concurrent_update_review is not None else {}),
             "finding_count": len(self.structure.findings),
             "change_count": len(self.design_changes) if self.design_changes is not None else None,
         }
@@ -435,6 +440,11 @@ class TargetAudit:
             for guard in self.guard_evidence_review["problems"]:
                 action = "run_niltest" if guard["reason"] == "niltest_not_run" else "verify_guard_denial"
                 add(guard["method"], guard["path"], "high", guard["reason"], action)
+        if self.concurrent_update_review is not None:
+            for problem in self.concurrent_update_review["problems"]:
+                if "method" in problem and "path" in problem:
+                    action = "run_niltest" if problem["reason"] == "niltest_not_run" else "verify_concurrent_update"
+                    add(problem["method"], problem["path"], "high", problem["reason"], action)
         if self.state_review is not None:
             for state in self.state_review["problems"]:
                 add(state["method"], state["path"], "high", "denial_state_problem", "review_denial_state")
@@ -522,6 +532,8 @@ class TargetAudit:
                 reasons.append("state_review_failed")
         if self.guard_evidence_review is not None and not self.guard_evidence_review["passed"]:
             reasons.append("guard_evidence_failed")
+        if self.concurrent_update_review is not None and not self.concurrent_update_review["passed"]:
+            reasons.append("concurrent_update_evidence_failed")
         return reasons
 
     @property
@@ -578,6 +590,15 @@ class TargetAudit:
             for guard_issue in review["problems"]:
                 text += f"\n  {guard_issue['method']} {guard_issue['path']} [{guard_issue['condition_id']}] "
                 text += translate(language, guard_issue["reason"])
+        if self.concurrent_update_review is not None:
+            concurrent_review = self.concurrent_update_review
+            text += "\n" + translate(
+                language, "Concurrent update evidence: {verified}/{required} verified",
+                verified=concurrent_review["verified_count"], required=concurrent_review["required_count"],
+            )
+            for concurrent_problem in concurrent_review["problems"]:
+                text += f"\n  {concurrent_problem['case_name']} — "
+                text += translate(language, concurrent_problem["reason"])
         if self.behavior_required and self.niltest is None:
             text += "\n" + translate(language, "Behavior tests are required. Provide a NilTest runner.")
         if self.niltest is not None:
@@ -604,6 +625,8 @@ class TargetAudit:
             data["state_review"] = self.state_review
         if self.guard_evidence_review is not None:
             data["guard_evidence_review"] = self.guard_evidence_review
+        if self.concurrent_update_review is not None:
+            data["concurrent_update_review"] = self.concurrent_update_review
         if self.behavior_required:
             data["behavior_required"] = True
         if self.niltest is not None:
@@ -787,12 +810,21 @@ def audit_target(
         _review_required_guard_evidence(specs if design is not None else None, niltest)
         if config.require_guard_evidence else None
     )
+    concurrent_review = (
+        review_concurrent_updates(
+            config.require_concurrent_update_evidence, specs,
+            niltest.case_statuses if niltest else None, niltest.case_evidence if niltest else {},
+        )
+        if config.require_concurrent_update_evidence else None
+    )
     behavior_required = (
         config.require_behavior_tests or config.require_unchanged_on_denial
         or (guard_review is not None and guard_review["required_count"] > 0)
+        or concurrent_review is not None
     )
     return TargetAudit(
         structure, niltest, state_review=state_review, guard_evidence_review=guard_review,
+        concurrent_update_review=concurrent_review,
         behavior_required=behavior_required, design_changes=changes, contexts=contexts, routes=routes,
     )
 

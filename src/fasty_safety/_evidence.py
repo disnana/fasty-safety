@@ -33,6 +33,7 @@ class AuthorizationEvent(StrEnum):
 
     AUTHENTICATION_PASSED = "authentication_passed"
     AUTHENTICATION_REJECTED = "authentication_rejected"
+    CONDITIONAL_UPDATE_STARTED = "conditional_update_started"
     CONDITIONAL_UPDATE_APPLIED = "conditional_update_applied"
     CONDITIONAL_UPDATE_CONFLICT = "conditional_update_conflict"
 
@@ -41,6 +42,7 @@ class RequestAuthorizationEvent(TypedDict):
     method: str
     path: str
     event: AuthorizationEvent
+    sequence: NotRequired[int]
 
 
 class AuthorizationEvidence(TypedDict):
@@ -76,6 +78,20 @@ class GuardTrace:
 
 _guard_index: ContextVar[tuple[object, GuardIndex] | None] = ContextVar("fasty_safety_guard_index", default=None)
 _trace: ContextVar[GuardTrace | None] = ContextVar("fasty_safety_guard_trace", default=None)
+
+
+@dataclass
+class _EventSequence:
+    lock: LockType = field(default_factory=Lock)
+    value: int = 0
+
+    def take(self) -> int:
+        with self.lock:
+            self.value += 1
+            return self.value
+
+
+_event_sequence: ContextVar[_EventSequence | None] = ContextVar("fasty_safety_event_sequence", default=None)
 
 
 def guard_id(position: int) -> str:
@@ -123,7 +139,11 @@ def record_authorization_event(request: Request, event: AuthorizationEvent) -> N
     target = _request_trace(request)
     if target is not None:
         trace, path = target
-        trace._events.append({"method": request.method, "path": path, "event": event})
+        observation: RequestAuthorizationEvent = {"method": request.method, "path": path, "event": event}
+        sequence = _event_sequence.get()
+        if sequence is not None:
+            observation["sequence"] = sequence.take()
+        trace._events.append(observation)
 
 
 def _record_guard_denial(
@@ -266,6 +286,7 @@ def record_authorization_requests(
         raise ValueError("Supply at least one request")
     collector = _observations.get()
     token = _observations.set(None)
+    sequence_token = _event_sequence.set(_EventSequence() if concurrent else None)
     try:
         if concurrent:
             with ThreadPoolExecutor() as executor:
@@ -277,6 +298,7 @@ def record_authorization_requests(
         else:
             results = [_observe_request(send, condition, None) for send in requests]
     finally:
+        _event_sequence.reset(sequence_token)
         _observations.reset(token)
     if collector is not None:
         collector.record(case_name, [row for _, row in results], concurrent=concurrent)

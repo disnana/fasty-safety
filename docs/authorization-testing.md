@@ -164,7 +164,7 @@ return tuple(sorted(response.status_code for response in responses))
 
 ### 同じ401を処理段階で区別する
 
-アプリ固有の認証や条件付き更新には、実際の分岐で `record_authorization_event(request, event)` を呼べます。`AuthorizationEvent` は認証成功・認証拒否・条件付き更新成功・更新競合の固定値を提供します。たとえば条件付き更新で対象行が0件だった分岐に、次の記録を追加します。
+アプリ固有の認証や条件付き更新には、実際の分岐で `record_authorization_event(request, event)` を呼べます。`AuthorizationEvent` は認証成功・認証拒否・条件付き更新開始・更新成功・更新競合の固定値を提供します。たとえば条件付き更新で対象行が0件だった分岐に、次の記録を追加します。
 
 ```python
 from fasty_safety import AuthorizationEvent, record_authorization_event
@@ -176,4 +176,19 @@ if updated_rows == 0:
 
 `record_authorization_request()` や `record_authorization_requests()` で観測したリクエストでは、`case_evidence` の各項目に `authorization_events` が入ります。イベントは発生順に並び、HTTP メソッド、パステンプレート、固定のイベント名だけを持ちます。通常のリクエストでの応答は変わりません。条件付き更新の失敗理由は、実装がその分岐で記録したイベントから判断します。401というステータスだけからは推定しません。
 
-local の `/refresh` では、同じ旧資格情報を使う2件を認証後の所有者チェック前で待ち合わせます。NilTest は2件が認証を通り、更新は200と401が1件ずつになることを確認します。JSONでは200に `authentication_passed` と `conditional_update_applied`、並行実行の401に `authentication_passed` と `conditional_update_conflict` が並びます。更新後に旧資格情報で再試行した401は `authentication_rejected` です。
+local の `/refresh` では、同じ旧資格情報を使う2件を認証後の所有者チェック前で待ち合わせます。NilTest は2件が認証を通り、更新は200と401が1件ずつになることを確認します。JSONでは200と競合の401の両方に `authentication_passed` と `conditional_update_started` が記録され、最後にそれぞれ `conditional_update_applied` と `conditional_update_conflict` が並びます。更新後に旧資格情報で再試行した401は `authentication_rejected` です。
+
+### 同時更新の証拠をCIで必須にする
+
+`require_concurrent_update_evidence` に必須の NilTest ケース名を指定します。ケース名は対象ルートの `authorization_cases` に登録します。既定は空で、指定した場合は CLI と pytest の監査で判定します。
+
+```python
+from fasty_safety import Config
+
+class CIConfig(Config):
+    require_concurrent_update_evidence = ("Concurrent refresh accepts the previous credential only once",)
+```
+
+対象ケースが一意に合格し、同じ同時実行バッチに2件の証拠が必要です。各リクエストで認証成功、条件付き更新開始、更新結果を観測し、バッチ内の `sequence` で両方の認証成功がいずれの更新開始よりも先であることを確認します。成功は2xxと `conditional_update_applied`、競合は401と `conditional_update_conflict` がそれぞれ1件必要です。同じケースで複数バッチを記録した場合は、すべてを照合します。
+
+監査JSONは `concurrent_update_review` に合否、対象件数、未確認のケースと理由を出します。`--summary` と `--context` では `application.concurrent_update_review` に入ります。競合のイベントがなければ `missing_update_conflict`、認証拒否を観測した場合は `concurrent_authentication_rejected` です。監査失敗時は `reasons` に `concurrent_update_evidence_failed` が入ります。証拠に資格情報は記録しません。同じ資格情報を使用する条件は NilTest の入力で作ります。

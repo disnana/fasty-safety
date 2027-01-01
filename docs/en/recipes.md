@@ -80,7 +80,7 @@ Start with `--summary` to obtain the application verdict, finding IDs and locati
 
 The `review_queue` lists one entry per route to investigate. Pass its `method` and `path` to `--context`, and use `reason` and `next_action` to decide what to inspect. For example, `missing_matching_guard_denial` with `verify_guard_denial` points to `guard_review` and `case_evidence` in the route details.
 
-When a route has several reasons, the queue uses the first applicable one in this order. It checks findings, guard evidence, denial state, access changes, pending tests on changed routes, and other design changes. The first four have `high` priority. The rest have `medium` priority. Within a priority, entries sort by HTTP method and route template. Read `application` and `findings` for app-wide problems.
+When a route has several reasons, the queue uses the first applicable one in this order. It checks findings, guard evidence, concurrent update evidence, denial state, access changes, pending tests on changed routes, and other design changes. The first five have `high` priority. The rest have `medium` priority. Within a priority, entries sort by HTTP method and route template. Read `application` and `findings` for app-wide problems.
 
 `context.dependency_sources` lists the endpoint design’s dependencies and guards in registration order. Each row gives the declaring class, attribute, and whether the declaration was inherited. In the report example, the endpoint inherits authentication and the role check and declares its own permission check. Use `context.routes[].dependencies` to see FastAPI’s registered dependency tree.
 

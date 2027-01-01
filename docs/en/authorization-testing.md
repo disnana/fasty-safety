@@ -160,7 +160,7 @@ For example, expect one 200 and one 401 when issuing two refresh requests with t
 
 ### Tell two 401 responses apart by stage
 
-To trace application-specific authentication or conditional writes, call `record_authorization_event(request, event)` in the branch that actually ran. `AuthorizationEvent` offers fixed values for authentication success or rejection and conditional write success or conflict. For example, record that a conditional update matched zero rows in the corresponding branch.
+To trace application-specific authentication or conditional writes, call `record_authorization_event(request, event)` in the branch that actually ran. `AuthorizationEvent` offers fixed values for authentication success or rejection and conditional write start, success, or conflict. For example, record that a conditional update matched zero rows in the corresponding branch.
 
 ```python
 from fasty_safety import AuthorizationEvent, record_authorization_event
@@ -172,4 +172,19 @@ if updated_rows == 0:
 
 Requests observed with `record_authorization_request()` or `record_authorization_requests()` include recorded `authorization_events` in their corresponding `case_evidence` row. Events appear in the order they occurred and contain the HTTP method, route template, and fixed event name. The API leaves ordinary HTTP responses as they are. Use the event recorded by the application to identify the stage of a 401.
 
-The local `/refresh` test holds two requests with the same old credential at the ownership check after authentication. NilTest checks that both authenticated and the writes returned one 200 and one 401. In the resulting JSON, the 200 carries `authentication_passed` followed by `conditional_update_applied`. The concurrent 401 carries `authentication_passed` followed by `conditional_update_conflict`. A later retry using the old credential records `authentication_rejected`.
+The local `/refresh` test holds two requests with the same old credential at the ownership check after authentication. NilTest checks that both authenticated and the writes returned one 200 and one 401. Both concurrent responses carry `authentication_passed` and `conditional_update_started`. The 200 then records `conditional_update_applied`, while the concurrent 401 records `conditional_update_conflict`. A later retry using the old credential records `authentication_rejected`.
+
+### Require concurrent update evidence in CI
+
+List the required NilTest case names in `require_concurrent_update_evidence` and declare each case under its endpoint’s `authorization_cases`. The setting defaults to an empty sequence. The CLI and pytest audit enforce the configured cases.
+
+```python
+from fasty_safety import Config
+
+class CIConfig(Config):
+    require_concurrent_update_evidence = ("Concurrent refresh accepts the previous credential only once",)
+```
+
+Each case must pass exactly once and supply two requests from the same concurrent batch. Each request must record authentication success, conditional update start, and the update result. The batch’s `sequence` values establish that both authentications passed before either update started. The review expects one 2xx with `conditional_update_applied` and one 401 with `conditional_update_conflict`. If a case records several concurrent batches, the review checks each one.
+
+The audit JSON reports the verdict, counts, unresolved cases, and reasons in `concurrent_update_review`. In `--summary` and `--context`, find it under `application`. A missing conflict event reports `missing_update_conflict`, and an authentication rejection reports `concurrent_authentication_rejected`. A failed review adds `concurrent_update_evidence_failed` to `reasons`. Credentials stay out of the evidence. Set up requests with the same credential in the NilTest case inputs.

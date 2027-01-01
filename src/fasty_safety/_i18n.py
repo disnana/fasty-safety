@@ -37,6 +37,20 @@ def translate(language: Language, text: str, **values: str | int) -> str:
 
 
 _EN = {
+    "unbound_concurrent_case": "No endpoint declares this NilTest case.",
+    "ambiguous_concurrent_case": "More than one endpoint declares this NilTest case.",
+    "concurrent_case_not_passed": "Expected one passing NilTest result for this case.",
+    "missing_concurrent_batch": "No concurrent request batch was recorded.",
+    "invalid_concurrent_batch": "Expected two separately numbered requests in the same batch.",
+    "unexpected_concurrent_statuses": "Expected one successful response and one 401 in the same batch.",
+    "concurrent_route_mismatch": "The observed events belong to another route.",
+    "concurrent_authentication_rejected": "A request was rejected during authentication.",
+    "missing_concurrent_authentication": "Authentication success was not observed for this request.",
+    "missing_update_start": "The conditional update start was not observed.",
+    "missing_update_applied": "The conditional update success was not observed.",
+    "missing_update_conflict": "The conditional update conflict was not observed.",
+    "unexpected_concurrent_events": "The request has unexpected authorization events or a guard denial.",
+    "invalid_concurrent_event_order": "Both requests must authenticate before either conditional update starts.",
     "missing_matching_guard_denial": "No observed guard denial matches this condition.",
     "niltest_not_run": "NilTest was not run.",
     "missing_design": "Guard evidence requires an endpoint design.",
@@ -44,6 +58,21 @@ _EN = {
 
 
 _JA = {
+    "unbound_concurrent_case": "この NilTest ケースを宣言したルートがありません。",
+    "ambiguous_concurrent_case": "この NilTest ケースを複数のルートが宣言しています。",
+    "concurrent_case_not_passed": "この NilTest ケースの一意な成功結果がありません。",
+    "missing_concurrent_batch": "同時リクエストのバッチが記録されていません。",
+    "invalid_concurrent_batch": "同じバッチ内に個別番号付きのリクエストが2件必要です。",
+    "unexpected_concurrent_statuses": "同じバッチ内に成功応答と401が1件ずつ必要です。",
+    "concurrent_route_mismatch": "観測したイベントが対象ルートと一致しません。",
+    "concurrent_authentication_rejected": "認証段階で拒否されたリクエストがあります。",
+    "missing_concurrent_authentication": "このリクエストの認証成功を確認できません。",
+    "missing_update_start": "条件付き更新の開始を確認できません。",
+    "missing_update_applied": "条件付き更新の成功を確認できません。",
+    "missing_update_conflict": "条件付き更新の競合を確認できません。",
+    "unexpected_concurrent_events": "予期しない認可イベントまたはガードの拒否があります。",
+    "invalid_concurrent_event_order": "どちらの条件付き更新よりも先に、2件とも認証を通過する必要があります。",
+    "Concurrent update evidence: {verified}/{required} verified": "同時更新の証拠: {verified}/{required} 件確認済み",
     "Guard evidence: {verified}/{required} verified": "ガード証拠: {verified}/{required} 件確認済み",
     "missing_matching_guard_denial": "条件に一致するガードの拒否証拠がありません。",
     "niltest_not_run": "NilTest が実行されていません。",
