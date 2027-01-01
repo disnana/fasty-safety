@@ -174,7 +174,7 @@ if updated_rows == 0:
     raise invalid_refresh_credentials()
 ```
 
-`record_authorization_request()` や `record_authorization_requests()` で観測したリクエストでは、`case_evidence` の各項目に `authorization_events` が入ります。イベントは発生順に並び、HTTP メソッド、パステンプレート、固定のイベント名だけを持ちます。通常のリクエストでの応答は変わりません。条件付き更新の失敗理由は、実装がその分岐で記録したイベントから判断します。401というステータスだけからは推定しません。
+`record_authorization_request()` や `record_authorization_requests()` で観測したリクエストでは、`case_evidence` の各項目に `authorization_events` が入ります。イベントは発生順に並び、HTTP メソッド、パステンプレート、固定のイベント名を持ちます。同時実行バッチでは、同じバッチ内の発生順を示す `sequence` が追加されます。通常のリクエストでの応答は変わりません。条件付き更新の失敗理由は、実装がその分岐で記録したイベントから判断します。401というステータスだけからは推定しません。
 
 local の `/refresh` では、同じ旧資格情報を使う2件を認証後の所有者チェック前で待ち合わせます。NilTest は2件が認証を通り、更新は200と401が1件ずつになることを確認します。JSONでは200と競合の401の両方に `authentication_passed` と `conditional_update_started` が記録され、最後にそれぞれ `conditional_update_applied` と `conditional_update_conflict` が並びます。更新後に旧資格情報で再試行した401は `authentication_rejected` です。
 

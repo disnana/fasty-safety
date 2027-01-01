@@ -170,7 +170,7 @@ if updated_rows == 0:
     raise invalid_refresh_credentials()
 ```
 
-Requests observed with `record_authorization_request()` or `record_authorization_requests()` include recorded `authorization_events` in their corresponding `case_evidence` row. Events appear in the order they occurred and contain the HTTP method, route template, and fixed event name. The API leaves ordinary HTTP responses as they are. Use the event recorded by the application to identify the stage of a 401.
+Requests observed with `record_authorization_request()` or `record_authorization_requests()` include recorded `authorization_events` in their corresponding `case_evidence` row. Events appear in the order they occurred and contain the HTTP method, route template, and fixed event name. Concurrent batches also include a `sequence` value shared across requests to show the order of events. The API leaves ordinary HTTP responses as they are. Use the event recorded by the application to identify the stage of a 401.
 
 The local `/refresh` test holds two requests with the same old credential at the ownership check after authentication. NilTest checks that both authenticated and the writes returned one 200 and one 401. Both concurrent responses carry `authentication_passed` and `conditional_update_started`. The 200 then records `conditional_update_applied`, while the concurrent 401 records `conditional_update_conflict`. A later retry using the old credential records `authentication_rejected`.
 
