@@ -1,9 +1,12 @@
 """Collect a fixed set of observations from an authorization test runner."""
 
+from _thread import LockType
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, field
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
+from dataclasses import dataclass, field
+from threading import Lock
 from typing import Literal, NotRequired, Protocol, TypedDict, TypeVar, get_args
 
 from starlette.requests import Request
@@ -18,10 +21,17 @@ EvidenceCondition = Literal[
 _CONDITIONS = frozenset(get_args(EvidenceCondition))
 
 
+class RequestBatch(TypedDict):
+    id: int
+    request_number: int
+    concurrent: bool
+
+
 class AuthorizationEvidence(TypedDict):
     condition: EvidenceCondition
     http_statuses: tuple[int, ...]
     state_unchanged: NotRequired[bool]
+    batch: NotRequired[RequestBatch]
     guard_decisions: NotRequired[list['GuardDecision']]
 
 
@@ -96,7 +106,27 @@ def _record_guard_denial(
     })
 
 
-_observations: ContextVar[dict[str, list[AuthorizationEvidence]] | None] = ContextVar(
+@dataclass
+class _EvidenceCollector:
+    observations: dict[str, list[AuthorizationEvidence]] = field(default_factory=dict)
+    lock: LockType = field(default_factory=Lock)
+    active: bool = True
+
+    def record(
+        self, case_name: str, rows: list[AuthorizationEvidence], *, concurrent: bool | None = None,
+    ) -> None:
+        with self.lock:
+            if not self.active:
+                return
+            previous = self.observations.setdefault(case_name, [])
+            if concurrent is not None:
+                batch_id = max((row["batch"]["id"] for row in previous if "batch" in row), default=0) + 1
+                for number, row in enumerate(rows, 1):
+                    row["batch"] = {"id": batch_id, "request_number": number, "concurrent": concurrent}
+            previous.extend(rows)
+
+
+_observations: ContextVar[_EvidenceCollector | None] = ContextVar(
     "fasty_safety_authorization_evidence", default=None,
 )
 
@@ -109,6 +139,16 @@ def record_authorization_evidence(
     guard_trace: GuardTrace | None = None,
 ) -> None:
     """Record observed status codes and an optional state comparison for one NilTest case."""
+    observation = _observation(condition, http_statuses, state_unchanged, guard_trace)
+    collector = _observations.get()
+    if collector is not None:
+        collector.record(case_name, [observation])
+
+
+def _observation(
+    condition: EvidenceCondition, http_statuses: tuple[int, ...],
+    state_unchanged: bool | None, guard_trace: GuardTrace | None,
+) -> AuthorizationEvidence:
     if type(condition) is not str or condition not in _CONDITIONS:
         raise ValueError("Unknown authorization evidence condition")
     if type(http_statuses) is not tuple or not http_statuses or any(
@@ -121,14 +161,12 @@ def record_authorization_evidence(
         if guard_trace._active or guard_trace._consumed or len(http_statuses) != 1:
             raise ValueError("Record a completed guard trace once with one HTTP status")
         guard_trace._consumed = True
-    evidence = _observations.get()
-    if evidence is not None:
-        observation: AuthorizationEvidence = {"condition": condition, "http_statuses": http_statuses}
-        if state_unchanged is not None:
-            observation["state_unchanged"] = state_unchanged
-        if guard_trace is not None:
-            observation["guard_decisions"] = [] if guard_trace._ambiguous else guard_trace._decisions.copy()
-        evidence.setdefault(case_name, []).append(observation)
+    observation: AuthorizationEvidence = {"condition": condition, "http_statuses": http_statuses}
+    if state_unchanged is not None:
+        observation["state_unchanged"] = state_unchanged
+    if guard_trace is not None:
+        observation["guard_decisions"] = [] if guard_trace._ambiguous else guard_trace._decisions.copy()
+    return observation
 
 
 class _ResponseURL(Protocol):
@@ -167,6 +205,46 @@ def record_authorization_request(
     Pass a snapshot function returning an immutable value to record state equality.
     The response is returned unchanged so the test can assert its behavior.
     """
+    response, observation = _observe_request(send, condition, snapshot)
+    collector = _observations.get()
+    if collector is not None:
+        collector.record(case_name, [observation])
+    return response
+
+
+def record_authorization_requests(
+    case_name: str, requests: Sequence[Callable[[], ResponseT]], *,
+    condition: EvidenceCondition, concurrent: bool = False,
+) -> tuple[ResponseT, ...]:
+    """Record a batch in submission order, with a separate trace for each request.
+
+    In concurrent mode each request gets its own copy of the audit context.
+    A failed callback leaves the batch unrecorded.
+    """
+    if not requests:
+        raise ValueError("Supply at least one request")
+    collector = _observations.get()
+    token = _observations.set(None)
+    try:
+        if concurrent:
+            with ThreadPoolExecutor() as executor:
+                futures = [
+                    executor.submit(copy_context().run, _observe_request, send, condition, None)
+                    for send in requests
+                ]
+                results = [future.result() for future in futures]
+        else:
+            results = [_observe_request(send, condition, None) for send in requests]
+    finally:
+        _observations.reset(token)
+    if collector is not None:
+        collector.record(case_name, [row for _, row in results], concurrent=concurrent)
+    return tuple(response for response, _ in results)
+
+
+def _observe_request(
+    send: Callable[[], ResponseT], condition: EvidenceCondition, snapshot: Callable[[], object] | None,
+) -> tuple[ResponseT, AuthorizationEvidence]:
     before = snapshot() if snapshot is not None else None
     with observe_authorization_request() as trace:
         response = send()
@@ -176,22 +254,23 @@ def record_authorization_request(
             (scope["method"], scope["path"])
         ):
             trace._ambiguous = True
-    record_authorization_evidence(
-        case_name, condition=condition, http_statuses=(response.status_code,),
-        state_unchanged=before == snapshot() if snapshot is not None else None, guard_trace=trace,
+    observation = _observation(
+        condition, (response.status_code,), before == snapshot() if snapshot is not None else None, trace,
     )
-    return response
+    return response, observation
 
 
 @contextmanager
 def capture_authorization_evidence(
     app: object = None, index: GuardIndex | None = None,
 ) -> Iterator[dict[str, list[AuthorizationEvidence]]]:
-    evidence: dict[str, list[AuthorizationEvidence]] = {}
-    token = _observations.set(evidence)
+    collector = _EvidenceCollector()
+    token = _observations.set(collector)
     guard_token = _guard_index.set((app, index) if index is not None else None)
     try:
-        yield evidence
+        yield collector.observations
     finally:
+        with collector.lock:
+            collector.active = False
         _guard_index.reset(guard_token)
         _observations.reset(token)

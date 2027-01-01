@@ -11,6 +11,7 @@ from ._evidence import EvidenceCondition as EvidenceCondition
 from ._evidence import observe_authorization_request as observe_authorization_request
 from ._evidence import record_authorization_evidence as record_authorization_evidence
 from ._evidence import record_authorization_request as record_authorization_request
+from ._evidence import record_authorization_requests as record_authorization_requests
 from ._i18n import Language, LanguageSetting, resolve_language, translate
 from ._registry import registered_design
 from .design import Auth, Design, Endpoint, endpoint_specs

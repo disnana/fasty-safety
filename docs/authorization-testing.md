@@ -141,3 +141,23 @@ pytest では同じ構成を `--fasty-safety-config policy:CIConfig` で指定�
 `--json` の `guard_evidence_review` に必須件数、確認済み件数、未検証のルートと `condition_id` が出ます。`--summary` と `--context` では `application.guard_evidence_review` を読みます。失敗理由の一覧に `guard_evidence_failed` が入り、問題ごとに `missing_matching_guard_denial` または `niltest_not_run` が付きます。設計が取得できない場合はレビュー全体に `missing_design` が付きます。
 
 既定は無効です。設計に標準ガードの対象条件がなければ、この設定による必須件数は0件です。独自ガードと認証関数の挙動は、それぞれのテストで確認してください。
+
+### 複数のリクエストを分けて記録する
+
+同じ NilTest ケースから複数のリクエストを送るときは `record_authorization_requests()` を使えます。各コールバックは1件のリクエストを送ります。既定では順番に実行し、`concurrent=True` でスレッドプールを使います。
+
+```python
+from fasty_safety.niltest import record_authorization_requests
+
+def refresh_once():
+    return client.post("/refresh", json=old_credentials)
+
+responses = record_authorization_requests(
+    case_name, (refresh_once, refresh_once), condition="concurrent", concurrent=True,
+)
+return tuple(sorted(response.status_code for response in responses))
+```
+
+戻り値と証拠は実行完了順に関係なく、渡した順に並びます。ルート詳細の `case_evidence[case_name]` には各リクエストのステータスとガード拒否が1件ずつ記録されます。`batch.id` はケース内のバッチ番号、`batch.request_number` はバッチ内の1始まりの番号です。コールバックが例外を送出した場合、そのバッチの証拠は記録されません。
+
+たとえば同じ旧資格情報による更新が200と401になったとき、ケースの期待値で成功が1件だけであることを検証でき、JSONでは401の応答を番号で特定できます。`guard_decisions` が空なら、標準ガードによる拒否は観測されていません。並行する成功リクエストが状態を書き換えうるため、並行バッチの401は拒否後の状態維持の証拠には含めません。状態維持は別の単独リクエストで比較します。

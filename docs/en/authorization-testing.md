@@ -137,3 +137,23 @@ Use the same configuration with `--fasty-safety-config policy:CIConfig` in pytes
 The `guard_evidence_review` object in `--json` reports required and verified counts and lists unverified route and condition IDs. In `--summary` and `--context`, read `application.guard_evidence_review`. A failed audit lists `guard_evidence_failed` in `reasons`. Each condition problem has a reason of `missing_matching_guard_denial` or `niltest_not_run`. A review with no available endpoint design reports `missing_design`.
 
 The option is off by default. A design without standard guard conditions has zero requirements under this option. Use separate tests to verify custom guards and authentication functions.
+
+### Keep observations separate across requests
+
+Use `record_authorization_requests()` when one NilTest case sends several requests. Each callback sends one request. Callbacks run in sequence by default. Set `concurrent=True` to use a thread pool.
+
+```python
+from fasty_safety.niltest import record_authorization_requests
+
+def refresh_once():
+    return client.post("/refresh", json=old_credentials)
+
+responses = record_authorization_requests(
+    case_name, (refresh_once, refresh_once), condition="concurrent", concurrent=True,
+)
+return tuple(sorted(response.status_code for response in responses))
+```
+
+Responses and evidence follow submission order regardless of completion order. Each record in `case_evidence[case_name]` holds the status and guard decisions for one request. `batch.id` identifies the batch within the case, and `batch.request_number` numbers requests within that batch starting at 1. If a callback raises, the batch contributes no evidence.
+
+For example, expect one 200 and one 401 when issuing two refresh requests with the same old credential. The separate records identify which request received the 401. An empty `guard_decisions` list means no standard guard denial was observed. A successful concurrent request can change the same state, so the state review excludes denials from concurrent batches. Compare state in a separate isolated request.

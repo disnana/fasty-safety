@@ -288,7 +288,9 @@ def _review_denial_state(specs: EndpointSpecs, run: NilTestAudit | None) -> Stat
                 # A concurrent success and denial share a write, so compare only isolated denials.
                 if not codes.intersection({401, 403, 422}):
                     continue
-                if condition == "concurrent" and any(200 <= code < 300 for code in codes):
+                if ("batch" in observation and observation["batch"]["concurrent"]) or (
+                    condition == "concurrent" and any(200 <= code < 300 for code in codes)
+                ):
                     continue
                 if unique_pass and codes <= {401, 403}:
                     if name == anonymous and condition == "anonymous":

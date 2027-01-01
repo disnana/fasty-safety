@@ -1,15 +1,18 @@
+from contextvars import copy_context
 import json
+from threading import Event
 
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+from docs.examples.niltest_authorization import AdminReport, app as report_app
 from fasty_safety import POST, Auth, Endpoint, register, require_role
 from fasty_safety._audit_target import _guard_index
 from fasty_safety._evidence import capture_authorization_evidence
 from fasty_safety.design import endpoint_specs
-from fasty_safety.niltest import record_authorization_request
+from fasty_safety.niltest import record_authorization_evidence, record_authorization_request, record_authorization_requests
 
 
 def test_observed_request_uses_real_status_and_guard_and_preserves_response():
@@ -78,3 +81,49 @@ def test_observed_request_uses_real_status_and_guard_and_preserves_response():
     assert "interrupted" not in evidence
     assert private not in json.dumps(evidence)
     assert "/items/42" not in json.dumps(evidence)
+
+
+def test_concurrent_evidence_keeps_request_order_and_separates_batches():
+    denied_finished = Event()
+    with TestClient(report_app, follow_redirects=False) as client, capture_authorization_evidence(
+        report_app, _guard_index(endpoint_specs(AdminReport)),
+    ) as evidence:
+        def allowed():
+            assert denied_finished.wait(5)
+            return client.get("/admin/report", headers={"Authorization": "Bearer test-admin"})
+
+        def denied():
+            response = client.get("/admin/report", headers={"Authorization": "Bearer test-member"})
+            denied_finished.set()
+            return response
+
+        def interrupted():
+            denied()
+            raise RuntimeError("interrupted request")
+
+        with pytest.raises(RuntimeError, match="interrupted request"):
+            record_authorization_requests("report", (allowed, interrupted), condition="concurrent", concurrent=True)
+        assert "report" not in evidence
+
+        denied_finished.clear()
+        responses = record_authorization_requests(
+            "report", (allowed, denied), condition="concurrent", concurrent=True,
+        )
+        assert [response.status_code for response in responses] == [200, 403]
+
+        record_authorization_requests("report", (denied, allowed), condition="different_role")
+        late = copy_context()
+
+    rows = evidence["report"]
+    assert [row["batch"] for row in rows] == [
+        {"id": 1, "request_number": 1, "concurrent": True},
+        {"id": 1, "request_number": 2, "concurrent": True},
+        {"id": 2, "request_number": 1, "concurrent": False},
+        {"id": 2, "request_number": 2, "concurrent": False},
+    ]
+    assert [row["http_statuses"] for row in rows] == [(200,), (403,), (403,), (200,)]
+    assert [len(row["guard_decisions"]) for row in rows] == [0, 1, 1, 0]
+    assert rows[1]["guard_decisions"][0]["condition_id"] == "check-1/different_role"
+    assert not any("state_unchanged" in row for row in rows)
+    late.run(record_authorization_evidence, "late", condition="concurrent", http_statuses=(403,))
+    assert "late" not in evidence
