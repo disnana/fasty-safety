@@ -1,5 +1,14 @@
 # 変更履歴 / Changelog
 
+## 0.6.0
+
+- 条件ごとのガード拒否に識別子を付け、NilTestの実リクエストと照合。 `require_guard_evidence` で証拠不足をCIの失敗にできます。 Link guard denials to individual conditions and require observed evidence in CI.
+- `record_authorization_request()` と `record_authorization_requests()` を追加。HTTP応答と標準ガードの拒否を取り込み、ジョブの完了順に関係なくリクエストごとに記録します。 Capture single and batched request evidence, including concurrent batches in submission order.
+- `record_authorization_event()` は認証と条件付き更新の実行箇所を固定イベントで記録します。 `require_concurrent_update_evidence` で、2件の認証がどちらの更新よりも先で、成功と競合が1件ずつであることを必須にできます。 Record application checkpoints and require evidence for concurrent conditional updates.
+- `audit --summary` に調査順を示す `review_queue` を追加。 `--context` は依存関数の宣言元、相対ソース位置、確認済み・未検証の条件を出力します。 Follow a prioritized review queue and find declaration provenance, source locations, and evidence in route details.
+- 設計 baseline のスキーマ v1 を維持しました。既存の証拠記録APIを利用でき、新しいCIゲートは任意です。 Keep schema v1 design baselines and the existing evidence API. The new CI gates are opt-in.
+- 開発用の mypy は 1.19 から 2.x まで使えます。 Development checks support mypy 1.19 through 2.x.
+
 ## 0.5.0
 
 - 端末でルート、入力元、依存関数を日英表示。Read routes, inputs and dependency trees with `inspect --text --lang ja` or `--lang en`.

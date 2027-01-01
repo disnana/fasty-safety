@@ -12,11 +12,11 @@
 | 2 | P0 | NilTest の証拠自動記録と条件別の必須化 | どの条件で許可・拒否したか、未確認の条件は何かを判定できる |
 | 3 | P0 | audit の拡充と判定の分類 | 指摘・未検証・対象外・CI の失敗理由を区別できる |
 | 4 | P0 | AI 向けソース位置と調査順 | 概要から次の調査先とテストを選べる |
-| 5 | P1 | Identity、日英コンソール、速度、IDE | 0.6.0 を目標に local で使い勝手と互換性を確認する |
-| 6 | P2 | Resource と Authorized | 試験導入。正式 API への採用は検証後に判断する |
-| 7 | P2 | MCP | 0.6.x 以降。先に JSON 契約を安定させる |
+| 5 | 次版以降 | Identity、日英コンソール、速度、IDE | local で使い勝手と互換性を確認する |
+| 6 | 次版以降 | Resource と Authorized | 試験導入。正式 API への採用は検証後に判断する |
+| 7 | 次版以降 | MCP | JSON 契約を安定させてから検討する |
 
-**次に着手する作業** は [管理者ルートの例](docs/examples/niltest_authorization.py) と local の `GET /admin/report` を使い、共通認証、継承したロール、個別の権限を一つの一覧にすること。既存の `EndpointSpec`、`checks`、`suggested_cases`、`case_evidence` を確認し、条件と証拠を対応付ける識別方法を決める。新しい記法を導入する前に現行の書き方で動かす。
+**0.6.0 の公開範囲** は認可監査、NilTest の証拠、自動化向けの調査 JSON。Identity・Resource・MCP の設計案は次版以降に持ち越す。公開前の確認は第8節を参照。
 
 ## 1. 実効認可条件と継承（P0）
 
@@ -147,7 +147,7 @@ class CI(Production):
 
 行番号と未検証項目は説明用。local でソースを先に読まずに概要から対象を選び、詳細 JSON だけで確認済み条件、未検証条件、次のテストを説明できるか再検証する。
 
-## 5. Python らしい認証・認可の共通化（P1）
+## 5. Python らしい認証・認可の共通化（次版以降）
 
 ```python
 class CurrentUser(Identity):
@@ -219,7 +219,7 @@ fasty-safety 0.6.0
 - [ ] `ParamSpec`、`Generic`、`TypeVar` と静的なクラス定義を活用し、公開 API の docstring、設定値の補完、引数名と戻り値、定義ジャンプを確認する。
 - [ ] mypy・Pyright に正常例と意図的な型エラー例を追加する。PyCharm の補完・検査は別途実測し、通常の関数を対照にする。
 
-## 7. 試験導入とその先（P2）
+## 7. 試験導入とその先（次版以降）
 
 ### 所有権を確認したリソース
 
@@ -243,7 +243,7 @@ async def update_post(post: Authorized[Post], body: PostUpdate) -> PostPublic:
 - [ ] 特定 ORM への依存を避け、属性参照の型補助や取得済みデータの再利用を検証する。別アカウント、別テナント、所有者欠損、同時更新を試す。
 - [ ] 更新時の条件付き書き込み、トランザクション、競合制御は永続化層との連携が必要。`Authorized` の型だけでは保証できない範囲を例示する。
 
-### MCP（0.6.x 以降）
+### MCP（次版以降）
 
 - [ ] JSON 契約の安定後、任意の追加依存で提供する。CLI と同じ判定処理を使う。
 - [ ] `fasty.list_routes`、`fasty.describe_route`、`fasty.audit`、`fasty.compare_design`、`fasty.list_missing_tests` を候補とする。
@@ -251,12 +251,12 @@ async def update_post(post: Authorized[Post], body: PostUpdate) -> PostPublic:
 
 ## 8. local とリリース前の確認
 
-- [ ] `local/試験的なコード` の `/users`、`/login`、`/users/me`、`/logout`、`/admin/report`、`/refresh` で検証する。試験用 DB は隔離し、ローカル固有のデータはコミットしない。
-- [ ] 管理者ルートで未認証、ロール不足、権限不足、許可を独立に確認する。テスト用構成で必要な条件を欠いた場合に CI が失敗することも確認する。
-- [ ] `/refresh` で本人、別アカウント、別セッション、入力不足の 422、入力検証後の所有者欠損の 401、拒否後の状態維持をリリース前に再確認する。
+- [x] 隔離 DB で local の8ルートを照合し、pytest 37件と NilTest 19件を確認した。
+- [x] 管理者ルートで未認証、ロール不足、権限不足、許可を独立に確認した。ガードの証拠欠落と同時更新の不正な証拠で監査が落ち、復元後に通ることも確認した。
+- [x] `/refresh` で本人、別アカウント、別セッション、入力不足の422、入力検証後の所有者欠損の401、拒否後の状態維持をリリース前に再確認した。
 - [x] 同じ旧資格情報での `/refresh` は、2件とも認証通過まで待ち合わせて更新する。200と競合による401は1件ずつ。認証拒否の401とは `authorization_events` で区別する。
 - [x] `require_concurrent_update_evidence` で両方の認証成功が更新開始より先だったことと、更新成功・競合が1件ずつだったことをCIで必須にする。失敗理由と対象リクエストを監査JSONから追える。local で200・401と NilTest 19件の成功を維持したまま、競合の証拠を除去・認証拒否へ置換すると CLI と pytest は失敗し、復元すると両方通過。
-- [ ] 0.5.0 の local 実績は 8 ルート、NilTest 19 件、状態比較 15 件。件数に加え条件別の証拠を比較し、baseline は差分をレビューしてから更新する。
+- [x] 公開済み0.5.0で出力した設計スキーマ v1 を0.6.0で照合した。localの現行 baseline は差分0件、以前の baseline との差分は管理者ルートの認証宣言元だけ。状態比較15件、必須ガード5条件、同時更新1ケースを確認した。
 - [ ] 日英の機能一覧、使い方、実行例、仕組み、保証範囲、移行手順を分けて相互リンクする。Markdown と GitHub Pages の両方で確認する。
 - [ ] FastAPI と依存の対応範囲を維持し、最小構成・対応バージョン、Windows・Linux、pytest、型検査、wheel、CLI、既存 JSON の互換性を CI で確認する。
 - [ ] 正式公開時に CHANGELOG、PyPI 説明、版番号、GitHub Release の差分・貢献者・来歴証明、配布物の SHA-256 と再インストールを確認する。

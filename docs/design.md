@@ -1,6 +1,6 @@
 # fasty-safety — 総合設計・開発構想
 
-- 状態：0.5.0。実装済みの操作は[開発レシピ](recipes.md)、設計案は以下のロードマップを参照。
+- 状態：0.6.0。実装済みの操作は[開発レシピ](recipes.md)、設計案は以下のロードマップを参照。
 - 対象：FastAPI によるオンラインサービス
 - 目的：設計・実装・テスト・監査・AIによる理解を統合する独立した Python OSS
 - パッケージ名：`fasty-safety`（import: `fasty_safety`）。
@@ -366,7 +366,8 @@ src/fasty_safety/
 | v0.2 | 設計生成、認可条件・継承・設定の拡充 |
 | v0.3 | 実装統合の堅牢化、FastAPI互換性テスト |
 | v0.4 | pytestプラグイン、NilTest連携の拡充、追加のテスト条件導出 |
-| v0.5以降 | MCP、AI、実行時解析、既知脆弱性DB連携 |
+| v0.6 | 条件別の認可証拠、同時更新のCI判定、AI向けの調査順とソース位置 |
+| 今後 | Identity、Resource、MCP の検討 |
 
 初期公開API候補：`audit`, `inspect`, `protect`, `register`, `Endpoint`, `Endpoint.bind`, `Config`, `Security`, `Auth`, `Mode`, `Ignore`, HTTPメソッド定数。
 

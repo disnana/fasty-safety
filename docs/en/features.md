@@ -6,6 +6,8 @@
 | --- | --- | --- |
 | Inspection | `inspect()` / `inspect` | Methods, paths, route order, dependencies, models, and exposed app settings |
 | Design audit | `audit()` / `audit` | Finding IDs, locations, evidence, and suggested actions |
+| Route review | `audit --summary` / `--context` | Review order, declaration origins, relative source locations, and unverified conditions |
+| Evidence checks in CI | `require_guard_evidence` / `require_concurrent_update_evidence` | Observed standard guard denials and concurrent update outcomes |
 | Route registration | `Endpoint.bind()` / `register()` | Registers declared methods, paths, and dependencies. Rejects missing authentication dependencies and detected route conflicts |
 | Startup audit | `protect()` | Emits warnings, fails startup on findings, or disables automatic auditing |
 | Request authorization | `require_role()` / `require_permission()` / `require_owner()` | Requires a role, an explicit permission, or matching owner IDs through `checks` |

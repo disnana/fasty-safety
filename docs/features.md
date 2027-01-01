@@ -6,6 +6,8 @@
 | --- | --- | --- |
 | 構成の検査 | `inspect()` / `inspect` | HTTP メソッド、パス、登録順、依存関係、入出力モデル、公開設定 |
 | 設計の照合 | `audit()` / `audit` | 指摘 ID、発生箇所、根拠、推奨対応 |
+| 認可レビューの案内 | `audit --summary` / `--context` | 調査順、宣言元、相対ソース位置、未検証の条件 |
+| CIでの証拠照合 | `require_guard_evidence` / `require_concurrent_update_evidence` | 標準ガードによる拒否と、同時更新の成功・競合の証拠 |
 | ルート登録 | `Endpoint.bind()` / `register()` | 宣言したメソッド、パス、依存関数を登録。認証依存の欠落や検出したルート衝突を拒否 |
 | 起動時監査 | `protect()` | 警告、指摘がある場合の起動失敗、または自動監査の無効化 |
 | リクエスト時の認可 | `require_role()` / `require_permission()` / `require_owner()` | ロール、操作権限、所有者の一致を `checks` で要求 |

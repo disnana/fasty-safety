@@ -51,6 +51,14 @@ fasty-safety audit docs.examples.niltest_authorization:app --context GET /admin/
 
 `case_statuses` は未実行なら `null`、実行時は必須ケース名ごとの結果配列です。空配列は該当名の実行がないことを示します。ケースの入力と応答本文は含みません。
 
+## 0.5 から 0.6 へ移行する
+
+0.5.0 が出力した設計 JSON は、スキーマ v1 のまま 0.6.0 の `--baseline` で読めます。実際の設計差分を確認してから基準を更新してください。既存のCLIオプション、`record_authorization_evidence()`、監査の既定の判定は引き続き使えます。
+
+機械処理では既知のフィールドを読み、新しいフィールドを許容してください。概要には `review_queue`、ルート詳細には `dependency_sources`、`locations`、`guard_review` が加わります。新しい記録APIを使うと、`case_evidence` に `batch` や `authorization_events` が含まれる場合があります。位置が取得できない場合は `null` になります。ガード識別子はルート内で照合します。
+
+CIで証拠を必須にする場合は、実リクエストを記録する NilTest ランナーを用意してから、`require_guard_evidence` または `require_concurrent_update_evidence` を設定します。詳細は [認可テストの使い方](authorization-testing.md) を参照してください。
+
 ## 0.4 から 0.5 へ移行する
 
 設計 JSON はスキーマ v1 のまま、差分を追いやすいように 1 ルート 1 行で出力します。空白や改行は照合に影響しません。ハンドラーの引数と戻り値に型を書けば、登録された型を追跡できます。独立した設計と照合したい場合は `request` と `response` も宣言します。

@@ -4,7 +4,7 @@
 
 ## Installation
 
-Use a Python 3.11+ virtual environment. We recommend the [stable PyPI release](https://pypi.org/project/fasty-safety/) for most projects. Version 0.5.0 requires `fastapi>=0.121,<1` and `pydantic>=2.9,<3`.
+Use a Python 3.11+ virtual environment. We recommend the [stable PyPI release](https://pypi.org/project/fasty-safety/) for most projects. Version 0.6.0 requires `fastapi>=0.121,<1` and `pydantic>=2.9,<3`.
 
 ```sh
 python -m pip install fasty-safety

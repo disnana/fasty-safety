@@ -51,6 +51,14 @@ Pass the declared method and path to `--context`. Quote templates such as `'/pos
 
 `case_statuses` is null before a run. For a declared route it lists each required name and its statuses. An empty array means no matching execution. Inputs and response bodies are omitted.
 
+## Upgrade from 0.5 to 0.6
+
+Version 0.6.0 reads schema v1 baselines exported by 0.5.0. Review actual design changes before replacing your baseline. Existing CLI options, calls to `record_authorization_evidence()`, and default audit verdicts continue to work.
+
+Machine readers should read the fields they know and accept new fields. Summaries add `review_queue`. Route details add `dependency_sources`, `locations`, and `guard_review`. Evidence from the new request recording APIs may include `batch` and `authorization_events`. Unavailable source positions are `null`. Guard IDs are scoped to the route.
+
+To require evidence in CI, first configure a NilTest runner that records actual requests, then enable `require_guard_evidence` or `require_concurrent_update_evidence`. See [Authorization testing](authorization-testing.md) for the setup.
+
 ## Upgrade from 0.4 to 0.5
 
 Schema v1 now puts one endpoint on each line for easier diffs. Whitespace does not affect comparisons. You can keep a handler's body and return types in its signature. Declare `request` and `response` separately when you need an independent contract.

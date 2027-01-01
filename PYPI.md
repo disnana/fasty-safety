@@ -27,6 +27,16 @@ The summary lists declared authorization guards by route. Test authors can share
 
 [開発レシピ](https://disnana.github.io/fasty-safety/recipes.html) · [Development recipes](https://disnana.github.io/fasty-safety/en/recipes.html)
 
+## Changes in 0.6.0 / 0.6.0 の変更点
+
+- `audit --summary` prioritizes routes in `review_queue`. `--context` includes project-relative source locations and distinguishes observed guard denials from unverified conditions.
+- `record_authorization_request()` and `record_authorization_requests()` collect NilTest evidence from single or batched requests. CI can require guard traces and verify that both requests authenticated before either conditional update, with exactly one update and one conflict.
+- `audit --summary` で調査順を確認し、`--context` でソース位置と未検証の認可条件を追えます。
+- NilTest が実リクエストのステータスとガード拒否を記録します。同時更新では、2件の認証通過後に成功と競合が1件ずつだったことをCIで必須にできます。
+- Existing schema v1 baselines remain readable. New checks are opt-in. 既存のスキーマ v1 の基準は引き続き利用でき、新しい必須検査は任意です。
+
+[移行手順](https://disnana.github.io/fasty-safety/baseline.html) · [Migration guide](https://disnana.github.io/fasty-safety/en/baseline.html)
+
 ## Changes in 0.5.0 / 0.5.0 の変更点
 
 - Read dependency trees with `fasty-safety inspect main:app --text --lang en`. Use `export main:app --format md` for a shareable design review. JSON keeps schema v1 with one endpoint per line.
